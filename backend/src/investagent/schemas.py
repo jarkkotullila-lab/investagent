@@ -1,4 +1,4 @@
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -26,3 +26,13 @@ class ResearchAnalyzeResponse(BaseModel):
     opportunities: list[str]
     risks: list[str]
     source_references: list[str]
+
+
+class AIStatusResponse(BaseModel):
+    status: Literal[
+        "disabled",
+        "ollama_unavailable",
+        "model_unavailable",
+        "model_available",
+    ]
+    model: str | None = None

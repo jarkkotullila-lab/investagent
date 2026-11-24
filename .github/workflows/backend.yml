@@ -38,7 +38,7 @@ jobs:
 
       - name: Run Robot Framework API tests
         run: |
-          backend/.venv/bin/uvicorn investagent.main:app \
+          INVESTAGENT_AI_PROVIDER=disabled backend/.venv/bin/uvicorn investagent.main:app \
             --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/investagent-api.log" 2>&1 &
           server_pid=$!
           printf '%s\n' "$server_pid" > "$RUNNER_TEMP/investagent-api.pid"
@@ -51,7 +51,7 @@ jobs:
           uv run --no-project --python 3.12 \
             --with-requirements tests/robot/requirements.txt robot \
             --variable API_BASE_URL:http://127.0.0.1:8000 \
-            tests/robot/suites/api/health.robot
+            tests/robot/suites/api
 
       - name: Stop FastAPI
         if: always()

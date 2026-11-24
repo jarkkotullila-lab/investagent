@@ -4,8 +4,9 @@
 
 Use Pytest for fast, deterministic unit and integration tests. HTTPX's
 `AsyncClient` with `ASGITransport` exercises the application in-process, so
-backend tests do not need a separately running server. The health endpoint
-test checks its HTTP status, JSON contract, and response content type.
+backend tests do not need a separately running server. Tests cover the health
+contract, AI availability states, and mocked Ollama metadata responses without
+requiring a running Ollama service.
 
 Run from `backend/`:
 
@@ -21,14 +22,15 @@ behavior and do not issue HTTP requests directly. The shared API configuration
 resource defines a local default base URL that can be overridden with
 `--variable API_BASE_URL:<url>`.
 
-The implemented health suite is independently runnable against a started API.
-Run it from the repository root:
+The health and AI-status suites are independently runnable against a started
+API. The AI status suite requires the provider to remain disabled, as it
+checks the public disabled-provider response. Run from the repository root:
 
 ```shell
 uv run --no-project --python 3.12 \
   --with-requirements tests/robot/requirements.txt robot \
   --variable API_BASE_URL:http://127.0.0.1:8000 \
-  tests/robot/suites/api/health.robot
+  tests/robot/suites/api
 ```
 
 Robot output, log, and report files are written to the current directory.
@@ -41,9 +43,11 @@ locked by the package's bundled npm lockfile.
 
 ## Frontend component tests
 
-Vitest and React Testing Library cover dashboard rendering, loading/online/
-offline backend states, and switching to Finnish. Network requests are mocked,
-so component tests do not require a running API.
+Vitest and React Testing Library cover dashboard rendering, backend and AI
+availability states, the synthetic example fill/confirmation flow, research
+submission and result rendering, loading/errors, empty-result states, and
+language changes. Network requests are mocked, so component tests do not
+require a running API.
 
 Run from `frontend/`:
 
@@ -62,12 +66,20 @@ npm run build
 
 ## UI acceptance tests
 
-Robot Framework Browser Library tests cover the dashboard, backend connection
-states, and English/Finnish language switching. Test suites express user-visible
-behavior, business resources coordinate actions, and page resources own
-selectors and browser interactions. Each test opens its own browser and
-context; the offline case mocks the health endpoint within that test's browser
-page instead of stopping the shared API.
+Robot Framework Browser Library tests cover the dashboard, backend and AI
+availability states, example-data population without automatic submission,
+research submission, and English/Finnish language switching. Test suites
+express user-visible behavior, business resources coordinate actions, and
+page resources own selectors and browser interactions. Each test opens its
+own browser and context; mocked endpoint responses are installed within the
+relevant test's browser page.
+
+The user-reported manual smoke test on 2026-11-24 used `qwen2.5:3b`: an initial
+HTTP 503 was handled, a later research request returned HTTP 200, the analysis
+was displayed, and English/Finnish switching plus source facts and references
+were reviewed. This record does not claim that loading feedback or result
+preservation across language changes was manually verified; those behaviors
+are covered by automated component tests.
 
 The suite requires the API and Vite frontend server to be running. Setup and
 execution commands are documented in the README. Reports and logs are uploaded

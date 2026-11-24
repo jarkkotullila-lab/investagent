@@ -4,6 +4,12 @@ import "./i18n";
 import "./App.css";
 
 type BackendStatus = "loading" | "online" | "offline";
+type AIProviderStatus =
+  | "disabled"
+  | "ollama_unavailable"
+  | "model_unavailable"
+  | "model_available";
+type AIStatus = AIProviderStatus | "loading" | "check_failed";
 type ResearchState =
   | "idle"
   | "loading"
@@ -20,6 +26,18 @@ interface ResearchAnalysis {
   risks: string[];
   source_references: string[];
 }
+
+interface AIStatusResponse {
+  status: AIProviderStatus;
+  model: string | null;
+}
+
+const EXAMPLE_RESEARCH = {
+  companyName: "Example Technologies",
+  sourceId: "annual-report-2025",
+  sourceText:
+    "Example Technologies reported revenue growth of 12 percent in 2025. Operating costs decreased by 5 percent. The company plans to expand into European markets in 2027. Increasing competition and dependence on a single major customer remain significant risks.",
+};
 
 function isResearchAnalysis(value: unknown): value is ResearchAnalysis {
   return (
@@ -41,10 +59,29 @@ function isResearchAnalysis(value: unknown): value is ResearchAnalysis {
   );
 }
 
+function isAIStatusResponse(value: unknown): value is AIStatusResponse {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "status" in value &&
+    (value.status === "disabled" ||
+      value.status === "ollama_unavailable" ||
+      value.status === "model_unavailable" ||
+      value.status === "model_available") &&
+    "model" in value &&
+    (typeof value.model === "string" || value.model === null)
+  );
+}
+
 function App() {
   const { i18n, t } = useTranslation();
   const [backendStatus, setBackendStatus] = useState<BackendStatus>("loading");
   const [healthCheckSequence, setHealthCheckSequence] = useState(0);
+  const [aiStatus, setAIStatus] = useState<{
+    status: AIStatus;
+    model: string | null;
+  }>({ status: "loading", model: null });
+  const [aiStatusSequence, setAIStatusSequence] = useState(0);
   const [companyName, setCompanyName] = useState("");
   const [sourceId, setSourceId] = useState("");
   const [sourceText, setSourceText] = useState("");
@@ -71,12 +108,67 @@ function App() {
   }, [healthCheckSequence]);
 
   useEffect(() => {
+    const controller = new AbortController();
+
+    async function checkAIAvailability() {
+      try {
+        const response = await fetch("/api/v1/ai/status", {
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error("AI status request failed.");
+        }
+        const payload: unknown = await response.json();
+        if (!isAIStatusResponse(payload)) {
+          throw new Error("AI status response was invalid.");
+        }
+        if (!controller.signal.aborted) {
+          setAIStatus(payload);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setAIStatus({ status: "check_failed", model: null });
+        }
+      }
+    }
+
+    void checkAIAvailability();
+    return () => controller.abort();
+  }, [aiStatusSequence]);
+
+  useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
 
   function retryHealthCheck() {
     setBackendStatus("loading");
     setHealthCheckSequence((sequence) => sequence + 1);
+  }
+
+  function refreshAIStatus() {
+    setAIStatus({ status: "loading", model: null });
+    setAIStatusSequence((sequence) => sequence + 1);
+  }
+
+  function fillExampleData() {
+    if (researchState === "loading") {
+      return;
+    }
+    const hasResearchData = [companyName, sourceId, sourceText].some(
+      (value) => value.trim().length > 0,
+    );
+    if (
+      hasResearchData &&
+      !window.confirm(t("research.example.confirmReplace"))
+    ) {
+      return;
+    }
+
+    setCompanyName(EXAMPLE_RESEARCH.companyName);
+    setSourceId(EXAMPLE_RESEARCH.sourceId);
+    setSourceText(EXAMPLE_RESEARCH.sourceText);
+    setAnalysis(null);
+    setResearchState("idle");
   }
 
   async function submitResearch(event: FormEvent<HTMLFormElement>) {
@@ -198,6 +290,38 @@ function App() {
           >
             {t("backend.retry")}
           </button>
+          <div className="ai-availability" aria-labelledby="ai-status-title">
+            <div>
+              <h3 id="ai-status-title">{t("ai.title")}</h3>
+              <p className="connection-description">{t("ai.description")}</p>
+            </div>
+            <div
+              className={`ai-status ai-status--${aiStatus.status}`}
+              data-testid="ai-status"
+              data-status={aiStatus.status}
+              role="status"
+              aria-live="polite"
+              aria-busy={aiStatus.status === "loading"}
+            >
+              <span className="ai-status-indicator" aria-hidden="true" />
+              <span>{t(`ai.status.${aiStatus.status}`)}</span>
+            </div>
+            {aiStatus.model !== null && (
+              <p className="ai-model" data-testid="ai-model">
+                {t("ai.model", { model: aiStatus.model })}
+              </p>
+            )}
+            <p className="ai-status-note">{t("ai.note")}</p>
+            <button
+              className="retry-button"
+              data-testid="ai-status-refresh"
+              type="button"
+              disabled={aiStatus.status === "loading"}
+              onClick={refreshAIStatus}
+            >
+              {aiStatus.status === "loading" ? t("ai.refreshing") : t("ai.refresh")}
+            </button>
+          </div>
         </section>
 
         <section className="research-card" aria-labelledby="research-title">
@@ -262,16 +386,36 @@ function App() {
                 onChange={(event) => setSourceText(event.currentTarget.value)}
               />
             </div>
-            <button
-              className="analyze-button"
-              data-testid="research-submit"
-              type="submit"
-              disabled={researchState === "loading"}
-            >
-              {researchState === "loading"
-                ? t("research.analyzing")
-                : t("research.analyze")}
-            </button>
+            <div className="research-actions">
+              <button
+                className="example-button"
+                data-testid="research-fill-example"
+                type="button"
+                disabled={researchState === "loading"}
+                onClick={fillExampleData}
+              >
+                {t("research.example.fill")}
+              </button>
+              <button
+                className="analyze-button"
+                data-testid="research-submit"
+                type="submit"
+                disabled={researchState === "loading"}
+              >
+                {researchState === "loading" && (
+                  <span
+                    className="loading-indicator"
+                    data-testid="research-loading-indicator"
+                    aria-hidden="true"
+                  />
+                )}
+                <span>
+                  {researchState === "loading"
+                    ? t("research.analyzing")
+                    : t("research.analyze")}
+                </span>
+              </button>
+            </div>
           </form>
 
           <p
@@ -290,43 +434,54 @@ function App() {
               aria-labelledby="research-result-title"
               data-testid="research-result"
             >
-              <h3 id="research-result-title">{t("research.result.title")}</h3>
-              <dl className="research-result-details">
-                <div>
-                  <dt>{t("research.result.companyName")}</dt>
-                  <dd data-testid="analysis-company-name">{analysis.company_name}</dd>
-                </div>
-                <div>
-                  <dt>{t("research.result.summary")}</dt>
-                  <dd data-testid="analysis-summary">{analysis.summary}</dd>
-                </div>
-              </dl>
-              <div className="research-result-lists">
-                <div>
-                  <h4>{t("research.result.opportunities")}</h4>
-                  <ul data-testid="analysis-opportunities">
-                    {analysis.opportunities.map((opportunity, index) => (
-                      <li key={`${opportunity}-${index}`}>{opportunity}</li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <h4>{t("research.result.risks")}</h4>
-                  <ul data-testid="analysis-risks">
-                    {analysis.risks.map((risk, index) => (
-                      <li key={`${risk}-${index}`}>{risk}</li>
-                    ))}
-                  </ul>
-                </div>
+              <div className="analysis-result-heading">
+                <p className="analysis-eyebrow">{t("research.result.title")}</p>
+                <h3 id="research-result-title" data-testid="analysis-company-name">
+                  {analysis.company_name}
+                </h3>
               </div>
-              <div>
-                <h4>{t("research.result.sourceReferences")}</h4>
+              <section className="analysis-summary" aria-labelledby="summary-title">
+                <h4 id="summary-title">{t("research.result.summary")}</h4>
+                <p data-testid="analysis-summary">{analysis.summary}</p>
+              </section>
+              <div className="analysis-cards">
+                <section className="analysis-card analysis-card--opportunities">
+                  <h4>{t("research.result.opportunities")}</h4>
+                  {analysis.opportunities.length > 0 ? (
+                    <ul data-testid="analysis-opportunities">
+                      {analysis.opportunities.map((opportunity, index) => (
+                        <li key={`${opportunity}-${index}`}>{opportunity}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p data-testid="analysis-opportunities-empty">
+                      {t("research.result.noOpportunities")}
+                    </p>
+                  )}
+                </section>
+                <section className="analysis-card analysis-card--risks">
+                  <h4>{t("research.result.risks")}</h4>
+                  {analysis.risks.length > 0 ? (
+                    <ul data-testid="analysis-risks">
+                      {analysis.risks.map((risk, index) => (
+                        <li key={`${risk}-${index}`}>{risk}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p data-testid="analysis-risks-empty">
+                      {t("research.result.noRisks")}
+                    </p>
+                  )}
+                </section>
+              </div>
+              <section className="analysis-sources" aria-labelledby="sources-title">
+                <h4 id="sources-title">{t("research.result.sourceReferences")}</h4>
                 <ul data-testid="analysis-source-references">
                   {analysis.source_references.map((reference, index) => (
                     <li key={`${reference}-${index}`}>{reference}</li>
                   ))}
                 </ul>
-              </div>
+              </section>
             </section>
           )}
         </section>

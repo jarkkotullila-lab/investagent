@@ -20,6 +20,22 @@
       "offline": "Backend is offline"
     }
   },
+  "ai": {
+    "title": "Local AI availability",
+    "description": "Checks the configured local Ollama provider.",
+    "refresh": "Refresh AI status",
+    "refreshing": "Refreshing...",
+    "model": "Configured model: {{model}}",
+    "note": "A model listed by Ollama is not a guarantee that inference will succeed.",
+    "status": {
+      "loading": "Checking local AI availability.",
+      "disabled": "AI provider is disabled.",
+      "ollama_unavailable": "Ollama is unavailable.",
+      "model_unavailable": "The configured model is not available in Ollama.",
+      "model_available": "The configured model is listed by Ollama.",
+      "check_failed": "AI availability could not be checked."
+    }
+  },
   "research": {
     "title": "Research analysis",
     "description": "Submit synthetic company research to request a structured analysis.",
@@ -28,6 +44,10 @@
     "sourceText": "Source text",
     "analyze": "Analyze research",
     "analyzing": "Analyzing...",
+    "example": {
+      "fill": "Fill with example data",
+      "confirmReplace": "Replace the existing research data with the synthetic example?"
+    },
     "status": {
       "idle": "Ready for research input.",
       "loading": "Analysis is in progress.",
@@ -43,7 +63,9 @@
       "summary": "Summary",
       "opportunities": "Opportunities",
       "risks": "Risks",
-      "sourceReferences": "Source references"
+      "sourceReferences": "Source references",
+      "noOpportunities": "No opportunities were provided in this analysis.",
+      "noRisks": "No risks were provided in this analysis."
     }
   }
 }

@@ -3,6 +3,7 @@ from importlib.metadata import version
 from fastapi import Depends, FastAPI, HTTPException
 
 from investagent.configuration import AIConfigurationError, create_ai_provider_from_environment
+from investagent.ollama import OllamaProvider
 from investagent.providers import (
     AIProvider,
     AIProviderConnectionError,
@@ -10,7 +11,7 @@ from investagent.providers import (
     AIProviderTimeoutError,
 )
 from investagent.research_service import ResearchProviderResponseError, ResearchService
-from investagent.schemas import ResearchAnalyzeRequest, ResearchAnalyzeResponse
+from investagent.schemas import AIStatusResponse, ResearchAnalyzeRequest, ResearchAnalyzeResponse
 
 app = FastAPI(title="InvestAgent API", version=version("investagent"))
 
@@ -23,6 +24,28 @@ def get_ai_provider() -> AIProvider | None:
             status_code=500,
             detail="AI provider configuration is invalid.",
         ) from None
+
+
+@app.get("/api/v1/ai/status", response_model=AIStatusResponse)
+async def ai_status(
+    provider: AIProvider | None = Depends(get_ai_provider),
+) -> AIStatusResponse:
+    if provider is None:
+        return AIStatusResponse(status="disabled")
+    if not isinstance(provider, OllamaProvider):
+        raise HTTPException(
+            status_code=503,
+            detail="Configured AI provider status is unavailable.",
+        )
+
+    try:
+        available_models = await provider.get_available_models()
+    except (AIProviderConnectionError, AIProviderResponseError, AIProviderTimeoutError):
+        return AIStatusResponse(status="ollama_unavailable", model=provider.model)
+
+    if provider.model not in available_models:
+        return AIStatusResponse(status="model_unavailable", model=provider.model)
+    return AIStatusResponse(status="model_available", model=provider.model)
 
 
 @app.post(

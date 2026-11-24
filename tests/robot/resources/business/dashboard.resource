@@ -23,17 +23,24 @@ Switch Dashboard Language To English
 
 Submit Synthetic Research And Verify Analysis
     Mock Research API Response
-    Fill Research Form
-    ...    Example Technologies
-    ...    annual-report
-    ...    Synthetic research information for acceptance testing.
+    Fill Research Form With Example Data
+    Research Form Should Contain Example Data
+    Research Submission Count Should Be    0
+    Dashboard Should Report The Backend Online
     Submit Research Form
+    Research Submission Count Should Be    1
     Research Analysis Should Match
     ...    Example Technologies
     ...    Synthetic analysis based on the submitted research.
     ...    Synthetic opportunity.
     ...    Synthetic risk.
-    ...    annual-report
+    ...    annual-report-2025
+
+Dashboard Should Report Ollama Unavailable While Backend Is Online
+    Mock AI Status As Ollama Unavailable
+    Refresh Dashboard AI Status
+    Dashboard Should Report The Backend Online
+    Dashboard AI Status Should Be Ollama Unavailable
 
 Simulate An Unavailable Backend
     Make Dashboard Health Endpoint Unavailable

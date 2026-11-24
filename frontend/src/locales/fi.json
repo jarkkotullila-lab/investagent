@@ -20,6 +20,22 @@
       "offline": "Taustapalvelu ei ole käytettävissä"
     }
   },
+  "ai": {
+    "title": "Paikallisen tekoälyn saatavuus",
+    "description": "Tarkistaa määritetyn paikallisen Ollama-palvelun.",
+    "refresh": "Päivitä tekoälyn tila",
+    "refreshing": "Päivitetään...",
+    "model": "Määritetty malli: {{model}}",
+    "note": "Ollaman saatavilla olevaksi ilmoittama malli ei takaa, että päättelypyyntö onnistuu.",
+    "status": {
+      "loading": "Tarkistetaan paikallisen tekoälyn saatavuutta.",
+      "disabled": "Tekoälypalvelu ei ole käytössä.",
+      "ollama_unavailable": "Ollama ei ole käytettävissä.",
+      "model_unavailable": "Määritetty malli ei ole saatavilla Ollamassa.",
+      "model_available": "Määritetty malli löytyy Ollamasta.",
+      "check_failed": "Tekoälyn saatavuutta ei voitu tarkistaa."
+    }
+  },
   "research": {
     "title": "Tutkimuksen analysointi",
     "description": "Lähetä synteettistä yritystietoa jäsenneltyä analyysiä varten.",
@@ -28,6 +44,10 @@
     "sourceText": "Lähteen teksti",
     "analyze": "Analysoi tutkimus",
     "analyzing": "Analysoidaan...",
+    "example": {
+      "fill": "Täytä esimerkkitiedoilla",
+      "confirmReplace": "Korvataanko nykyiset tutkimustiedot synteettisellä esimerkillä?"
+    },
     "status": {
       "idle": "Valmis vastaanottamaan tutkimustietoja.",
       "loading": "Analyysi on käynnissä.",
@@ -43,7 +63,9 @@
       "summary": "Yhteenveto",
       "opportunities": "Mahdollisuudet",
       "risks": "Riskit",
-      "sourceReferences": "Lähdeviitteet"
+      "sourceReferences": "Lähdeviitteet",
+      "noOpportunities": "Tässä analyysissä ei annettu mahdollisuuksia.",
+      "noRisks": "Tässä analyysissä ei annettu riskejä."
     }
   }
 }

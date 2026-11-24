@@ -10,6 +10,8 @@ from investagent.providers import (
     AIProviderTimeoutError,
 )
 
+MODEL_LIST_TIMEOUT_SECONDS = 2.0
+
 
 class OllamaProvider:
     def __init__(
@@ -62,6 +64,42 @@ class OllamaProvider:
             raise AIProviderResponseError("Ollama response did not contain generated text.")
 
         return payload["response"]
+
+    async def get_available_models(self) -> frozenset[str]:
+        try:
+            async with httpx.AsyncClient(
+                timeout=MODEL_LIST_TIMEOUT_SECONDS,
+                transport=self._transport,
+                trust_env=False,
+            ) as client:
+                response = await client.get(f"{self.base_url}/api/tags")
+                response.raise_for_status()
+        except httpx.TimeoutException as error:
+            raise AIProviderTimeoutError("Ollama model metadata request timed out.") from error
+        except httpx.HTTPStatusError as error:
+            raise AIProviderResponseError("Ollama returned an unsuccessful status.") from error
+        except httpx.RequestError as error:
+            raise AIProviderConnectionError("Ollama model metadata request failed.") from error
+
+        try:
+            payload = response.json()
+        except ValueError as error:
+            raise AIProviderResponseError("Ollama returned malformed model metadata.") from error
+
+        if not isinstance(payload, dict) or not isinstance(payload.get("models"), list):
+            raise AIProviderResponseError("Ollama returned malformed model metadata.")
+
+        models: set[str] = set()
+        for item in payload["models"]:
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("name"), str)
+                or not item["name"].strip()
+            ):
+                raise AIProviderResponseError("Ollama returned malformed model metadata.")
+            models.add(item["name"])
+
+        return frozenset(models)
 
     @staticmethod
     def _validate_base_url(base_url: str) -> str:

@@ -6,11 +6,44 @@ import i18n from "./i18n";
 
 const mockFetch = vi.fn<typeof fetch>();
 
+const DEFAULT_AI_STATUS = { status: "disabled", model: null };
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function mockAppRequests(options: {
+  aiStatus?: () => Promise<Response>;
+  research?: () => Promise<Response>;
+} = {}): void {
+  mockFetch.mockImplementation((input) => {
+    const path = String(input);
+    if (path === "/api/v1/health") {
+      return Promise.resolve(new Response(null, { status: 200 }));
+    }
+    if (path === "/api/v1/ai/status") {
+      return options.aiStatus
+        ? options.aiStatus()
+        : Promise.resolve(jsonResponse(DEFAULT_AI_STATUS));
+    }
+    if (path === "/api/v1/research/analyze") {
+      return options.research
+        ? options.research()
+        : Promise.resolve(new Response(null, { status: 501 }));
+    }
+    return Promise.resolve(new Response(null, { status: 404 }));
+  });
+}
+
 describe("dashboard", () => {
   beforeEach(async () => {
     await i18n.changeLanguage("en");
     mockFetch.mockReset();
     vi.stubGlobal("fetch", mockFetch);
+    mockAppRequests();
   });
 
   afterEach(() => {
@@ -111,7 +144,11 @@ describe("dashboard", () => {
       "data-state",
       "validation-error",
     );
-    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(
+      mockFetch.mock.calls.filter(
+        ([input]) => String(input) === "/api/v1/research/analyze",
+      ),
+    ).toHaveLength(0);
   });
 
   it("submits one source and renders the research analysis", async () => {
@@ -122,16 +159,8 @@ describe("dashboard", () => {
       risks: ["Synthetic risk."],
       source_references: ["annual-report"],
     };
-    mockFetch.mockImplementation((input) => {
-      if (String(input) === "/api/v1/health") {
-        return Promise.resolve(new Response(null, { status: 200 }));
-      }
-      return Promise.resolve(
-        new Response(JSON.stringify(analysis), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        }),
-      );
+    mockAppRequests({
+      research: () => Promise.resolve(jsonResponse(analysis)),
     });
     const user = userEvent.setup();
 
@@ -145,6 +174,9 @@ describe("dashboard", () => {
     await user.click(screen.getByTestId("research-submit"));
 
     expect(await screen.findByTestId("research-result")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 3, name: "Example Technologies" }),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("analysis-company-name")).toHaveTextContent(
       "Example Technologies",
     );
@@ -178,11 +210,8 @@ describe("dashboard", () => {
     const pendingAnalysis = new Promise<Response>((resolve) => {
       resolveAnalysis = resolve;
     });
-    mockFetch.mockImplementation((input) => {
-      if (String(input) === "/api/v1/health") {
-        return Promise.resolve(new Response(null, { status: 200 }));
-      }
-      return pendingAnalysis;
+    mockAppRequests({
+      research: () => pendingAnalysis,
     });
     const user = userEvent.setup();
 
@@ -200,30 +229,25 @@ describe("dashboard", () => {
       "data-state",
       "loading",
     );
+    expect(screen.getByTestId("research-loading-indicator")).toBeInTheDocument();
+    expect(screen.getByTestId("research-fill-example")).toBeDisabled();
 
     resolveAnalysis(
-      new Response(
-        JSON.stringify({
+      jsonResponse({
           company_name: "Example Technologies",
           summary: "Synthetic company summary.",
           opportunities: [],
           risks: [],
           source_references: ["annual-report"],
         }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
     );
     expect(await screen.findByTestId("research-result")).toBeInTheDocument();
   });
 
   it("shows a specific message when the AI provider is disabled", async () => {
-    mockFetch.mockImplementation((input) =>
-      Promise.resolve(
-        new Response(null, {
-          status: String(input) === "/api/v1/health" ? 200 : 501,
-        }),
-      ),
-    );
+    mockAppRequests({
+      research: () => Promise.resolve(new Response(null, { status: 501 })),
+    });
     const user = userEvent.setup();
 
     render(<App />);
@@ -245,13 +269,9 @@ describe("dashboard", () => {
   });
 
   it("shows a validation error for an invalid API request", async () => {
-    mockFetch.mockImplementation((input) =>
-      Promise.resolve(
-        new Response(null, {
-          status: String(input) === "/api/v1/health" ? 200 : 422,
-        }),
-      ),
-    );
+    mockAppRequests({
+      research: () => Promise.resolve(new Response(null, { status: 422 })),
+    });
     const user = userEvent.setup();
 
     render(<App />);
@@ -269,11 +289,8 @@ describe("dashboard", () => {
   });
 
   it("shows a backend unavailable message for a network failure", async () => {
-    mockFetch.mockImplementation((input) => {
-      if (String(input) === "/api/v1/health") {
-        return Promise.resolve(new Response(null, { status: 200 }));
-      }
-      return Promise.reject(new TypeError("Network unavailable"));
+    mockAppRequests({
+      research: () => Promise.reject(new TypeError("Network unavailable")),
     });
     const user = userEvent.setup();
 
@@ -296,13 +313,9 @@ describe("dashboard", () => {
   });
 
   it("shows a generic message for other API errors", async () => {
-    mockFetch.mockImplementation((input) =>
-      Promise.resolve(
-        new Response(null, {
-          status: String(input) === "/api/v1/health" ? 200 : 500,
-        }),
-      ),
-    );
+    mockAppRequests({
+      research: () => Promise.resolve(new Response(null, { status: 500 })),
+    });
     const user = userEvent.setup();
 
     render(<App />);
@@ -321,5 +334,226 @@ describe("dashboard", () => {
       "data-state",
       "api-error",
     );
+  });
+
+  it("fills all fields with synthetic example data without submitting", async () => {
+    mockAppRequests();
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByTestId("research-fill-example"));
+
+    expect(screen.getByTestId("research-company-name")).toHaveValue(
+      "Example Technologies",
+    );
+    expect(screen.getByTestId("research-source-id")).toHaveValue("annual-report-2025");
+    expect(screen.getByTestId("research-source-text")).toHaveValue(
+      "Example Technologies reported revenue growth of 12 percent in 2025. Operating costs decreased by 5 percent. The company plans to expand into European markets in 2027. Increasing competition and dependence on a single major customer remain significant risks.",
+    );
+    expect(
+      mockFetch.mock.calls.filter(
+        ([input]) => String(input) === "/api/v1/research/analyze",
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("requires confirmation before replacing entered research data", async () => {
+    mockAppRequests();
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal("confirm", confirm);
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.type(screen.getByTestId("research-company-name"), "Existing Company");
+    await user.type(screen.getByTestId("research-source-id"), "existing-source");
+    await user.type(screen.getByTestId("research-source-text"), "Existing research.");
+
+    await user.click(screen.getByTestId("research-fill-example"));
+    expect(screen.getByTestId("research-company-name")).toHaveValue("Existing Company");
+    expect(screen.getByTestId("research-source-id")).toHaveValue("existing-source");
+    expect(screen.getByTestId("research-source-text")).toHaveValue("Existing research.");
+
+    await user.click(screen.getByTestId("research-fill-example"));
+    expect(screen.getByTestId("research-company-name")).toHaveValue(
+      "Example Technologies",
+    );
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm).toHaveBeenCalledWith(
+      "Replace the existing research data with the synthetic example?",
+    );
+  });
+
+  it.each([
+    {
+      name: "disabled",
+      response: { status: "disabled", model: null },
+      expectedStatus: "disabled",
+      message: "AI provider is disabled.",
+      model: null,
+    },
+    {
+      name: "Ollama unavailable",
+      response: { status: "ollama_unavailable", model: "qwen2.5:3b" },
+      expectedStatus: "ollama_unavailable",
+      message: "Ollama is unavailable.",
+      model: "Configured model: qwen2.5:3b",
+    },
+    {
+      name: "configured model unavailable",
+      response: { status: "model_unavailable", model: "qwen2.5:3b" },
+      expectedStatus: "model_unavailable",
+      message: "The configured model is not available in Ollama.",
+      model: "Configured model: qwen2.5:3b",
+    },
+    {
+      name: "configured model available",
+      response: { status: "model_available", model: "qwen2.5:3b" },
+      expectedStatus: "model_available",
+      message: "The configured model is listed by Ollama.",
+      model: "Configured model: qwen2.5:3b",
+    },
+  ])("displays the AI availability state: $name", async ({
+    response,
+    expectedStatus,
+    message,
+    model,
+  }) => {
+    mockAppRequests({
+      aiStatus: () => Promise.resolve(jsonResponse(response)),
+    });
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-status")).toHaveAttribute(
+        "data-status",
+        expectedStatus,
+      );
+    });
+    expect(screen.getByTestId("ai-status")).toHaveTextContent(message);
+    if (model) {
+      expect(screen.getByTestId("ai-model")).toHaveTextContent(model);
+    } else {
+      expect(screen.queryByTestId("ai-model")).not.toBeInTheDocument();
+    }
+    expect(screen.getByTestId("backend-status")).toHaveAttribute(
+      "data-status",
+      "online",
+    );
+  });
+
+  it("reports when AI availability cannot be checked and supports manual refresh", async () => {
+    let statusRequests = 0;
+    mockAppRequests({
+      aiStatus: () => {
+        statusRequests += 1;
+        if (statusRequests === 1) {
+          return Promise.reject(new TypeError("Network unavailable"));
+        }
+        return Promise.resolve(
+          jsonResponse({ status: "model_available", model: "qwen2.5:3b" }),
+        );
+      },
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-status")).toHaveAttribute(
+        "data-status",
+        "check_failed",
+      );
+    });
+    expect(screen.getByTestId("ai-status")).toHaveTextContent(
+      "AI availability could not be checked.",
+    );
+    await user.click(screen.getByTestId("ai-status-refresh"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("ai-status")).toHaveAttribute(
+        "data-status",
+        "model_available",
+      );
+    });
+    expect(statusRequests).toBe(2);
+  });
+
+  it("renders localized empty states for empty opportunities and risks", async () => {
+    mockAppRequests({
+      research: () =>
+        Promise.resolve(
+          jsonResponse({
+            company_name: "Example Technologies",
+            summary: "Synthetic analysis summary.",
+            opportunities: [],
+            risks: [],
+            source_references: ["annual-report-2025"],
+          }),
+        ),
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.type(screen.getByTestId("research-company-name"), "Example Technologies");
+    await user.type(screen.getByTestId("research-source-id"), "annual-report-2025");
+    await user.type(screen.getByTestId("research-source-text"), "Synthetic source.");
+    await user.click(screen.getByTestId("research-submit"));
+
+    expect(await screen.findByTestId("analysis-opportunities-empty")).toHaveTextContent(
+      "No opportunities were provided in this analysis.",
+    );
+    expect(screen.getByTestId("analysis-risks-empty")).toHaveTextContent(
+      "No risks were provided in this analysis.",
+    );
+  });
+
+  it("preserves research data and results when switching languages", async () => {
+    let statusRequests = 0;
+    let researchRequests = 0;
+    mockAppRequests({
+      aiStatus: () => {
+        statusRequests += 1;
+        return Promise.resolve(jsonResponse(DEFAULT_AI_STATUS));
+      },
+      research: () => {
+        researchRequests += 1;
+        return Promise.resolve(
+          jsonResponse({
+            company_name: "Example Technologies",
+            summary: "The original synthetic analysis text.",
+            opportunities: ["Original opportunity."],
+            risks: ["Original risk."],
+            source_references: ["annual-report-2025"],
+          }),
+        );
+      },
+    });
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.type(screen.getByTestId("research-company-name"), "Example Technologies");
+    await user.type(screen.getByTestId("research-source-id"), "annual-report-2025");
+    await user.type(screen.getByTestId("research-source-text"), "Synthetic source.");
+    await user.click(screen.getByTestId("research-submit"));
+    expect(await screen.findByTestId("research-result")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByTestId("language-selector"), "fi");
+
+    expect(screen.getByTestId("research-company-name")).toHaveValue(
+      "Example Technologies",
+    );
+    expect(screen.getByTestId("analysis-summary")).toHaveTextContent(
+      "The original synthetic analysis text.",
+    );
+    expect(screen.getByTestId("analysis-opportunities")).toHaveTextContent(
+      "Original opportunity.",
+    );
+    expect(screen.getByTestId("research-status")).toHaveAttribute(
+      "data-state",
+      "success",
+    );
+    expect(statusRequests).toBe(1);
+    expect(researchRequests).toBe(1);
   });
 });

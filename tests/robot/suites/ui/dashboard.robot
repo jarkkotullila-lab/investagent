@@ -28,3 +28,7 @@ Dashboard Supports English And Finnish
 Users Can Submit Research And View Its Analysis
     [Tags]    smoke    ui
     Submit Synthetic Research And Verify Analysis
+
+Dashboard Shows Ollama Unavailable While Backend Is Online
+    [Tags]    ui    ai-status
+    Dashboard Should Report Ollama Unavailable While Backend Is Online

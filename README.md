@@ -35,11 +35,13 @@ decision and local-data/cloud-privacy conventions.
 ## Current implementation status
 
 The backend is an installable FastAPI package with `GET /api/v1/health`,
-Pytest coverage, Ruff checks, and Robot Framework API acceptance tests. The
-React dashboard displays the local backend connection status and supports
-English and Finnish. Local Ollama research is opt-in and disabled by default.
-Database access, authentication, and cloud AI integrations are not
-implemented. No Docker setup or cloud infrastructure is required.
+`GET /api/v1/ai/status`, Pytest coverage, Ruff checks, and Robot Framework API
+acceptance tests. The React dashboard displays backend and local AI
+availability, supports English and Finnish, and provides a single-source
+research form with synthetic example data. Local Ollama research is opt-in and
+disabled by default. Database access, authentication, and cloud AI
+integrations are not implemented. No Docker setup or cloud infrastructure is
+required.
 
 ## Backend development
 
@@ -72,6 +74,11 @@ injection; returned data is structurally validated and source references are
 checked against the request.
 
 ### Optional local Ollama smoke test
+
+The dashboard's AI status is separate from backend health. `GET
+/api/v1/ai/status` reports `disabled`, `ollama_unavailable`,
+`model_unavailable`, or `model_available`. When enabled, it checks Ollama's
+local model metadata endpoint without running inference or loading a model.
 
 Install Ollama and download a model yourself; InvestAgent will not install,
 download, or start it. For example, run `ollama pull qwen2.5:3b` manually,
@@ -176,7 +183,10 @@ npm run build
 ```
 
 Component tests mock network requests and do not require a running backend.
-The development server requires the backend only to report its live status.
+The development server requires the backend only to report its live status
+and AI availability. The research form includes a localized example-fill
+button; replacing any non-empty form data requires confirmation, and the
+button never submits automatically.
 
 ## Robot Framework API acceptance test
 
