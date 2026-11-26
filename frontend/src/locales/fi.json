@@ -52,7 +52,7 @@
       "idle": "Valmis vastaanottamaan tutkimustietoja.",
       "loading": "Analyysi on käynnissä.",
       "success": "Tutkimusanalyysi on valmis.",
-      "validation-error": "Anna yrityksen nimi, lähteen tunniste ja lähteen teksti.",
+      "validation-error": "Anna yrityksen nimi, lähteen tunniste ja lähteen teksti. Enimmäispituudet merkkeinä ovat yrityksen nimelle {{companyName}}, lähteen tunnisteelle {{sourceId}} ja lähteen tekstille {{sourceText}}.",
       "backend-unavailable": "Tutkimuspalvelu tai paikallinen tekoälypalvelu ei ole käytettävissä. Tarkista taustapalvelu ja tekoälypalvelu.",
       "provider-disabled": "Tekoälypalvelu ei ole käytössä. Ota paikallinen Ollama-palvelu käyttöön tutkimuksen analysointia varten.",
       "api-error": "Tutkimuspyyntö epäonnistui. Yritä uudelleen."

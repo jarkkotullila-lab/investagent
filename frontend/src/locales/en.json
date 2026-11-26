@@ -52,7 +52,7 @@
       "idle": "Ready for research input.",
       "loading": "Analysis is in progress.",
       "success": "Research analysis complete.",
-      "validation-error": "Enter a company name, source ID, and source text.",
+      "validation-error": "Enter a company name, source ID, and source text. The limits are {{companyName}} characters for the company name, {{sourceId}} for the source ID, and {{sourceText}} for the source text.",
       "backend-unavailable": "The research service or local AI provider is unavailable. Check the local backend and AI provider.",
       "provider-disabled": "The AI provider is disabled. Enable the local Ollama provider to analyze research.",
       "api-error": "The research request failed. Please try again."

@@ -6,7 +6,15 @@ Use Pytest for fast, deterministic unit and integration tests. HTTPX's
 `AsyncClient` with `ASGITransport` exercises the application in-process, so
 backend tests do not need a separately running server. Tests cover the health
 contract, AI availability states, and mocked Ollama metadata responses without
-requiring a running Ollama service.
+requiring a running Ollama service. Research tests cover exact request limits,
+blank fields, duplicate IDs, and HTTP 422 before provider resolution. Mocked
+providers cover successful analysis and HTTP 502 for invalid model output,
+including company mismatches, unexpected fields, and invalid citations.
+Factual grounding and semantic quality are separate evaluation concerns.
+Validation-error tests verify that HTTP 422 preserves location, type, and
+safe messages while excluding synthetic private-data markers from field-level
+and aggregate-limit errors. Evaluator tests check exact company identity
+against the normalized request name.
 
 Run from `backend/`:
 
@@ -22,9 +30,11 @@ behavior and do not issue HTTP requests directly. The shared API configuration
 resource defines a local default base URL that can be overridden with
 `--variable API_BASE_URL:<url>`.
 
-The health and AI-status suites are independently runnable against a started
-API. The AI status suite requires the provider to remain disabled, as it
-checks the public disabled-provider response. Run from the repository root:
+The suites are independently runnable against a started API. Start the API
+with `INVESTAGENT_AI_PROVIDER=disabled` for the AI-status and research suites.
+Research acceptance covers HTTP 501 for valid input with AI disabled and
+HTTP 422 for representative invalid requests. Detailed boundary coverage
+belongs in Pytest. Run from the repository root:
 
 ```shell
 uv run --no-project --python 3.12 \
@@ -45,9 +55,9 @@ locked by the package's bundled npm lockfile.
 
 Vitest and React Testing Library cover dashboard rendering, backend and AI
 availability states, the synthetic example fill/confirmation flow, research
-submission and result rendering, loading/errors, empty-result states, and
-language changes. Network requests are mocked, so component tests do not
-require a running API.
+submission and result rendering, local input limits and Finnish length
+feedback, loading/errors, empty-result states, and language changes.
+Network requests are mocked, so component tests do not require a running API.
 
 Run from `frontend/`:
 

@@ -45,6 +45,21 @@ def test_evaluator_passes_valid_response(first_case: EvaluationCase) -> None:
     assert result.failures == ()
 
 
+def test_evaluator_uses_normalized_company_name_for_padded_case(
+    first_case: EvaluationCase,
+) -> None:
+    padded_case = first_case.model_copy(update={"company_name": f"\t{first_case.company_name} "})
+    response = _passing_response(first_case)
+
+    assert evaluate_case(padded_case, response).passed
+
+    response["company_name"] = padded_case.company_name
+    result = evaluate_case(padded_case, response)
+
+    assert not result.passed
+    assert result.failures == ("response company name does not match the case",)
+
+
 def test_evaluator_fails_invalid_response_schema(first_case: EvaluationCase) -> None:
     result = evaluate_case(first_case, {"company_name": first_case.company_name})
 

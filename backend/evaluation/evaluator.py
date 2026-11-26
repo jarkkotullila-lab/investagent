@@ -5,7 +5,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, model_validator
 
-from investagent.schemas import ResearchAnalyzeResponse, ResearchSource
+from investagent.schemas import ResearchAnalyzeRequest, ResearchAnalyzeResponse, ResearchSource
 
 DATASET_PATH = Path(__file__).parent / "datasets" / "research_v1.json"
 _PERCENTAGE_KEYWORD_PATTERN = re.compile(
@@ -32,6 +32,9 @@ class EvaluationCase(BaseModel):
         if not set(self.expected_source_ids).issubset(source_ids):
             raise ValueError("expected source IDs must exist in the case sources")
         return self
+
+    def to_research_request(self) -> ResearchAnalyzeRequest:
+        return ResearchAnalyzeRequest(company_name=self.company_name, sources=self.sources)
 
 
 class EvaluationDataset(BaseModel):
@@ -93,7 +96,7 @@ def evaluate_case(case: EvaluationCase, response: object) -> EvaluationResult:
     response_source_ids = set(validated_response.source_references)
     failures: list[str] = []
 
-    if validated_response.company_name != case.company_name:
+    if validated_response.company_name != case.to_research_request().company_name:
         failures.append("response company name does not match the case")
     if not response_source_ids.issubset(input_source_ids):
         failures.append("response references an unknown source ID")

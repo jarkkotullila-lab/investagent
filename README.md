@@ -63,15 +63,47 @@ The API listens on `http://127.0.0.1:8000`; its health endpoint is
 
 ### Research API contract
 
-`POST /api/v1/research/analyze` accepts `company_name` (string) and `sources`
-(a list of objects with unique `source_id` and `text` strings). Its planned
-response contains `company_name` and `summary` strings, plus `opportunities`,
-`risks`, and `source_references` (source ID) string lists. With AI disabled
-(the default), the endpoint returns HTTP 501. When explicitly enabled, it
-uses only the configured local Ollama provider; it does not generate
-placeholder analysis. Prompt instructions are not a guarantee against prompt
-injection; returned data is structurally validated and source references are
-checked against the request.
+`POST /api/v1/research/analyze` accepts `company_name` and a `sources`
+list of objects with `source_id` and `text` strings. Each string must contain
+a non-whitespace character. The API checks the original company name's length
+before trimming leading and trailing whitespace. The normalized name is sent
+to the provider. Source IDs must be unique and are compared exactly. Source
+IDs and source text retain their original whitespace.
+
+| Input | Maximum |
+| --- | ---: |
+| Company name before trimming | 200 characters |
+| Source ID | 200 characters |
+| Sources | 10, with at least 1 required |
+| Individual source text | 12,000 characters |
+| Combined source text | 24,000 characters |
+
+The limits are defined in the backend research schemas. They count Unicode
+code points and apply before AI invocation. Empty source lists, blank values,
+and over-limit input are rejected with HTTP 422, including when AI is disabled.
+The `detail` array reports each error's location (`loc`), type (`type`), and
+safe message (`msg`). It excludes submitted input, raw request bodies, and
+internal exception context.
+Source material is preserved in full for accepted requests. These application
+limits apply to parsed fields. The model's context-window capacity depends on
+the model, tokenizer, and prompt overhead.
+
+The single-source form shows localized feedback for blank and over-limit
+fields and sends the original field values. The API enforces the limits for
+every client.
+
+The successful response contains `company_name` and `summary` strings, plus
+`opportunities`, `risks`, and `source_references` string lists. The company
+name must match the normalized request name exactly, and the API validates
+the provider's output as returned. Responses with unexpected
+fields, missing or incorrectly typed required fields, empty source references,
+or unknown source IDs return HTTP 502. These checks validate structure, company
+identity, and whether cited IDs were supplied. Factual grounding and semantic
+correctness require separate evidence, and prompt instructions provide only
+partial protection against prompt injection.
+
+Valid requests return HTTP 501 when AI is disabled (the default). When
+explicitly enabled, analysis uses the configured local Ollama provider.
 
 ### Optional local Ollama smoke test
 
@@ -105,8 +137,8 @@ curl --fail-with-body --silent --show-error \
   --data '{"company_name":"Example Corporation","sources":[{"source_id":"smoke-1","text":"Synthetic source content for API smoke testing."}]}'
 ```
 
-The API and Robot tests do not require Ollama; with the provider disabled they
-continue to receive HTTP 501.
+The API and Robot tests run without Ollama. The disabled-provider acceptance
+suite expects HTTP 501 for a valid request and HTTP 422 for invalid input.
 
 ### Research evaluation
 

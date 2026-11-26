@@ -55,6 +55,26 @@ def test_research_service_returns_validated_provider_response() -> None:
     assert f"Prompt version: {RESEARCH_V1_PROMPT_VERSION}" in provider.prompts[0]
 
 
+def test_research_service_uses_normalized_company_name_and_preserves_sources() -> None:
+    sources = [{"source_id": " source-1 ", "text": "  Synthetic source.\n"}]
+    request = ResearchAnalyzeRequest.model_validate(
+        {
+            "company_name": " Example Corporation ",
+            "sources": sources,
+        }
+    )
+    expected = {
+        **VALID_RESPONSE,
+        "source_references": [" source-1 "],
+    }
+
+    response, provider = _analyze(json.dumps(expected), request)
+
+    assert response.model_dump() == expected
+    prompt_input = provider.prompts[0].split("Research input (JSON data):\n", 1)[1]
+    assert json.loads(prompt_input) == {"company_name": "Example Corporation", "sources": sources}
+
+
 @pytest.mark.parametrize(
     "provider_response",
     [

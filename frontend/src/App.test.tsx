@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
@@ -151,13 +151,52 @@ describe("dashboard", () => {
     ).toHaveLength(0);
   });
 
-  it("submits one source and renders the research analysis", async () => {
+  it.each([
+    ["Company name", "😀".repeat(201), "200"],
+    ["Source ID", "x".repeat(201), "200"],
+    ["Source text", "x".repeat(12_001), "12000"],
+  ])("rejects an over-limit %s before submission", async (field, value, limit) => {
+    mockAppRequests({});
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Fill with example data" }));
+    const input = screen.getByRole("textbox", { name: field });
+    fireEvent.change(input, { target: { value } });
+    await user.click(screen.getByRole("button", { name: "Analyze research" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(limit);
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveValue(value);
+    expect(mockFetch.mock.calls.some(([url]) => url === "/api/v1/research/analyze")).toBe(false);
+  });
+
+  it("shows Finnish length feedback and blocks an over-limit request", async () => {
+    const user = userEvent.setup();
+
+    render(<App />);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Language" }), "fi");
+    await user.click(screen.getByRole("button", { name: "Täytä esimerkkitiedoilla" }));
+    const companyName = screen.getByRole("textbox", { name: "Yrityksen nimi" });
+    fireEvent.change(companyName, { target: { value: "x".repeat(201) } });
+    await user.click(screen.getByRole("button", { name: "Analysoi tutkimus" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Anna yrityksen nimi, lähteen tunniste ja lähteen teksti. " +
+        "Enimmäispituudet merkkeinä ovat yrityksen nimelle 200, " +
+        "lähteen tunnisteelle 200 ja lähteen tekstille 12000.",
+    );
+    expect(companyName).toHaveAttribute("aria-invalid", "true");
+    expect(mockFetch.mock.calls.some(([url]) => url === "/api/v1/research/analyze")).toBe(false);
+  });
+
+  it("submits the original source ID and text and renders the research analysis", async () => {
     const analysis = {
       company_name: "Example Technologies",
       summary: "Synthetic company summary.",
       opportunities: ["Synthetic opportunity."],
       risks: ["Synthetic risk."],
-      source_references: ["annual-report"],
+      source_references: [" annual-report "],
     };
     mockAppRequests({
       research: () => Promise.resolve(jsonResponse(analysis)),
@@ -166,10 +205,10 @@ describe("dashboard", () => {
 
     render(<App />);
     await user.type(screen.getByTestId("research-company-name"), "Example Technologies");
-    await user.type(screen.getByTestId("research-source-id"), "annual-report");
+    await user.type(screen.getByTestId("research-source-id"), " annual-report ");
     await user.type(
       screen.getByTestId("research-source-text"),
-      "Synthetic research information.",
+      " Synthetic research information. ",
     );
     await user.click(screen.getByTestId("research-submit"));
 
@@ -197,8 +236,8 @@ describe("dashboard", () => {
         company_name: "Example Technologies",
         sources: [
           {
-            source_id: "annual-report",
-            text: "Synthetic research information.",
+            source_id: " annual-report ",
+            text: " Synthetic research information. ",
           },
         ],
       }),

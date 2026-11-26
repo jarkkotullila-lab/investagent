@@ -9,7 +9,7 @@ from investagent.configuration import (
     AIConfigurationError,
     create_ai_provider_from_environment,
 )
-from investagent.main import app, get_ai_provider
+from investagent.main import app, get_research_provider_factory
 from investagent.ollama import OllamaProvider
 from investagent.providers import (
     AIProviderConnectionError,
@@ -65,9 +65,12 @@ async def _post_research(payload: dict[str, object]) -> httpx.Response:
 def _post_research_with_provider(
     provider: OllamaProvider,
     monkeypatch: pytest.MonkeyPatch,
+    payload: dict[str, object] = VALID_REQUEST,
 ) -> httpx.Response:
-    monkeypatch.setitem(app.dependency_overrides, get_ai_provider, lambda: provider)
-    return asyncio.run(_post_research(VALID_REQUEST))
+    monkeypatch.setitem(
+        app.dependency_overrides, get_research_provider_factory, lambda: lambda: provider
+    )
+    return asyncio.run(_post_research(payload))
 
 
 def _raise_timeout(request: httpx.Request) -> httpx.Response:
@@ -174,14 +177,27 @@ def test_ollama_configuration_rejects_non_local_base_url(
         create_ai_provider_from_environment()
 
 
+@pytest.mark.parametrize(
+    "company_name",
+    [
+        "Example Corporation",
+        "Example Corporation ",
+        " Example Corporation",
+        "\tExample Corporation \n",
+    ],
+    ids=["plain", "trailing", "leading", "surrounding"],
+)
 def test_research_endpoint_returns_validated_local_analysis(
+    company_name: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     provider = _provider(
         lambda request: httpx.Response(200, json={"response": json.dumps(VALID_ANALYSIS)})
     )
 
-    response = _post_research_with_provider(provider, monkeypatch)
+    response = _post_research_with_provider(
+        provider, monkeypatch, {**VALID_REQUEST, "company_name": company_name}
+    )
 
     assert response.status_code == 200
     assert response.json() == ResearchAnalyzeResponse.model_validate(VALID_ANALYSIS).model_dump()
@@ -225,15 +241,30 @@ def test_research_endpoint_returns_safe_provider_errors(
     assert "private" not in response.text
 
 
-def test_research_endpoint_rejects_unknown_source_references(
+@pytest.mark.parametrize(
+    "response_changes",
+    [
+        {"company_name": "example Corporation"},
+        {"company_name": "Example Corporation "},
+        {"extra_field": "unexpected content"},
+        {"source_references": []},
+        {"source_references": ["source-1", "unknown-source"]},
+        {"risks": "not a list"},
+    ],
+    ids=["different-case", "extra-whitespace", "extra-field", "no-citations", "unknown-id", "type"],
+)
+def test_research_endpoint_rejects_invalid_analysis(
+    response_changes: dict[str, object],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    invalid_analysis = {**VALID_ANALYSIS, "source_references": ["unknown-source"]}
+    invalid_analysis = {**VALID_ANALYSIS, **response_changes}
     provider = _provider(
         lambda request: httpx.Response(200, json={"response": json.dumps(invalid_analysis)})
     )
 
-    response = _post_research_with_provider(provider, monkeypatch)
+    response = _post_research_with_provider(
+        provider, monkeypatch, {**VALID_REQUEST, "company_name": "Example Corporation "}
+    )
 
     assert response.status_code == 502
     assert response.json() == {"detail": "Local Ollama returned an invalid response."}

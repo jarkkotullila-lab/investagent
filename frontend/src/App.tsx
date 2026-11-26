@@ -32,6 +32,19 @@ interface AIStatusResponse {
   model: string | null;
 }
 
+// Match the single-source request limits in the backend research contract.
+const RESEARCH_LIMITS = {
+  companyName: 200,
+  sourceId: 200,
+  sourceText: 12_000,
+};
+
+function isValidResearchField(value: string, limit: number): boolean {
+  // Count Unicode code points and match Python's whitespace check.
+  // eslint-disable-next-line no-control-regex
+  return /[^\p{White_Space}\u001c-\u001f]/u.test(value) && Array.from(value).length <= limit;
+}
+
 const EXAMPLE_RESEARCH = {
   companyName: "Example Technologies",
   sourceId: "annual-report-2025",
@@ -88,6 +101,9 @@ function App() {
   const [researchState, setResearchState] = useState<ResearchState>("idle");
   const [analysis, setAnalysis] = useState<ResearchAnalysis | null>(null);
   const language = i18n.resolvedLanguage === "fi" ? "fi" : "en";
+  const invalidCompanyName = !isValidResearchField(companyName, RESEARCH_LIMITS.companyName);
+  const invalidSourceId = !isValidResearchField(sourceId, RESEARCH_LIMITS.sourceId);
+  const invalidSourceText = !isValidResearchField(sourceText, RESEARCH_LIMITS.sourceText);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -178,11 +194,11 @@ function App() {
     }
 
     const request = {
-      company_name: companyName.trim(),
-      sources: [{ source_id: sourceId.trim(), text: sourceText.trim() }],
+      company_name: companyName,
+      sources: [{ source_id: sourceId, text: sourceText }],
     };
     setAnalysis(null);
-    if (!request.company_name || !request.sources[0].source_id || !request.sources[0].text) {
+    if (invalidCompanyName || invalidSourceId || invalidSourceText) {
       setResearchState("validation-error");
       return;
     }
@@ -343,9 +359,9 @@ function App() {
                 type="text"
                 required
                 value={companyName}
-                aria-invalid={researchState === "validation-error" && !companyName.trim()}
+                aria-invalid={researchState === "validation-error" && invalidCompanyName}
                 aria-describedby={
-                  researchState === "validation-error" && !companyName.trim()
+                  researchState === "validation-error" && invalidCompanyName
                     ? "research-status"
                     : undefined
                 }
@@ -360,9 +376,9 @@ function App() {
                 type="text"
                 required
                 value={sourceId}
-                aria-invalid={researchState === "validation-error" && !sourceId.trim()}
+                aria-invalid={researchState === "validation-error" && invalidSourceId}
                 aria-describedby={
-                  researchState === "validation-error" && !sourceId.trim()
+                  researchState === "validation-error" && invalidSourceId
                     ? "research-status"
                     : undefined
                 }
@@ -377,9 +393,9 @@ function App() {
                 required
                 rows={5}
                 value={sourceText}
-                aria-invalid={researchState === "validation-error" && !sourceText.trim()}
+                aria-invalid={researchState === "validation-error" && invalidSourceText}
                 aria-describedby={
-                  researchState === "validation-error" && !sourceText.trim()
+                  researchState === "validation-error" && invalidSourceText
                     ? "research-status"
                     : undefined
                 }
@@ -425,7 +441,7 @@ function App() {
             role={hasResearchError ? "alert" : "status"}
             aria-live="polite"
           >
-            {t(`research.status.${researchState}`)}
+            {t(`research.status.${researchState}`, RESEARCH_LIMITS)}
           </p>
 
           {analysis && (

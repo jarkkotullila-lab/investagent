@@ -22,6 +22,11 @@ class ResearchService:
                 "AI provider returned malformed research JSON."
             ) from error
 
+        if response.company_name != request.company_name:
+            raise ResearchProviderResponseError(
+                "AI provider response company name does not match the request."
+            )
+
         supplied_source_ids = {source.source_id for source in request.sources}
         if not response.source_references:
             raise ResearchProviderResponseError(

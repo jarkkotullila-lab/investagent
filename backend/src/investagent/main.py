@@ -1,6 +1,9 @@
+from collections.abc import Callable
 from importlib.metadata import version
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from investagent.configuration import AIConfigurationError, create_ai_provider_from_environment
 from investagent.ollama import OllamaProvider
@@ -11,9 +14,48 @@ from investagent.providers import (
     AIProviderTimeoutError,
 )
 from investagent.research_service import ResearchProviderResponseError, ResearchService
-from investagent.schemas import AIStatusResponse, ResearchAnalyzeRequest, ResearchAnalyzeResponse
+from investagent.schemas import (
+    COMBINED_SOURCE_TEXT_LIMIT_MESSAGE,
+    DUPLICATE_SOURCE_IDS_MESSAGE,
+    NON_BLANK_MESSAGE,
+    AIStatusResponse,
+    ResearchAnalyzeRequest,
+    ResearchAnalyzeResponse,
+)
 
 app = FastAPI(title="InvestAgent API", version=version("investagent"))
+
+# These Pydantic messages describe types and schema constraints only.
+_SAFE_VALIDATION_TYPES = frozenset({
+    "missing", "model_attributes_type", "list_type", "string_type", "string_unicode",
+    "string_too_short", "string_too_long", "too_short", "too_long",
+})
+_SAFE_VALUE_ERROR_MESSAGES = frozenset(
+    f"Value error, {message}"
+    for message in (
+        NON_BLANK_MESSAGE,
+        DUPLICATE_SOURCE_IDS_MESSAGE,
+        COMBINED_SOURCE_TEXT_LIMIT_MESSAGE,
+    )
+)
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error_response(
+    _request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    details = []
+    for error in exc.errors():
+        error_type = error["type"]
+        message = error["msg"]
+        if error_type == "json_invalid":
+            message = "Invalid JSON."
+        elif error_type not in _SAFE_VALIDATION_TYPES and not (
+            error_type == "value_error" and message in _SAFE_VALUE_ERROR_MESSAGES
+        ):
+            message = "Invalid request value."
+        details.append({"loc": error["loc"], "type": error_type, "msg": message})
+    return JSONResponse(status_code=422, content={"detail": details})
 
 
 def get_ai_provider() -> AIProvider | None:
@@ -24,6 +66,12 @@ def get_ai_provider() -> AIProvider | None:
             status_code=500,
             detail="AI provider configuration is invalid.",
         ) from None
+
+
+def get_research_provider_factory() -> Callable[[], AIProvider | None]:
+    # FastAPI resolves dependencies before validating the body. Defer provider
+    # configuration until the request has passed validation.
+    return get_ai_provider
 
 
 @app.get("/api/v1/ai/status", response_model=AIStatusResponse)
@@ -61,8 +109,9 @@ async def ai_status(
 )
 async def analyze_research(
     request: ResearchAnalyzeRequest,
-    provider: AIProvider | None = Depends(get_ai_provider),
+    provider_factory: Callable[[], AIProvider | None] = Depends(get_research_provider_factory),
 ) -> ResearchAnalyzeResponse:
+    provider = provider_factory()
     if provider is None:
         raise HTTPException(
             status_code=501,

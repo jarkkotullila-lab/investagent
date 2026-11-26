@@ -18,7 +18,7 @@ from investagent.configuration import (
 from investagent.ollama import OllamaProvider
 from investagent.providers import AIProviderError
 from investagent.research_service import ResearchProviderResponseError, ResearchService
-from investagent.schemas import ResearchAnalyzeRequest, ResearchAnalyzeResponse
+from investagent.schemas import ResearchAnalyzeResponse
 
 
 async def _ollama_is_available(provider: OllamaProvider) -> bool:
@@ -40,10 +40,7 @@ async def _run_cases(
     case_results: list[tuple[EvaluationResult, ResearchAnalyzeResponse | None]] = []
 
     for case in dataset.cases:
-        request = ResearchAnalyzeRequest(
-            company_name=case.company_name,
-            sources=case.sources,
-        )
+        request = case.to_research_request()
         try:
             response = await service.analyze(request)
         except ResearchProviderResponseError:
