@@ -8,8 +8,10 @@ version = "0.1.0"
 description = "Local-first AI investment research assistant API"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "alembic>=1.14,<2",
     "fastapi>=0.115,<1",
     "httpx>=0.28,<1",
+    "sqlalchemy>=2.0,<2.1",
     "uvicorn>=0.34,<1",
 ]
 
@@ -29,3 +31,6 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
+
+[tool.ruff.lint.isort]
+known-third-party = ["alembic"]

@@ -16,6 +16,17 @@ safe messages while excluding synthetic private-data markers from field-level
 and aggregate-limit errors. Evaluator tests check exact company identity
 against the normalized request name.
 
+History tests apply Alembic to disposable databases under Pytest's
+`tmp_path`. Every history API test overrides inherited database settings
+with a temporary path. Only tests that need a schema run migrations. Tests
+verify that failure after real DDL and revision bookkeeping rolls back both
+and that subsequent upgrades succeed. They also check migration/model
+consistency, persistence, failed write rollback, and POSIX database and
+sidecar permissions. API coverage verifies explicit saves, bounded ordering
+and pagination, safe failures, allowed loopback hosts, rejected unrelated
+hosts, and analysis with migrated and unavailable storage. The tests inject
+fake research providers where analysis is exercised.
+
 Run from `backend/`:
 
 ```shell
@@ -26,24 +37,31 @@ uv run --locked pytest
 
 Robot Framework is the acceptance test layer. API requests and response
 contract assertions belong in API resources; suites describe business-readable
-behavior and do not issue HTTP requests directly. The shared API configuration
-resource defines a local default base URL that can be overridden with
-`--variable API_BASE_URL:<url>`.
+behavior. Use the acceptance runner for history or for the full suite.
+It migrates an isolated temporary database, passes an already bound loopback
+socket to its API process, and verifies health, disabled AI, and empty
+history before running Robot. The history suite requires the isolated
+runner's origin. The runner closes its own socket copy after launch, checks
+for API exits while Robot runs, and stops subprocesses on completion or
+interruption. API requests have a five-second timeout and Robot has a
+120-second deadline. Deterministic Pytest coverage simulates API exit
+after readiness, spawn failure, timeout, and interruption. Only reports
+are published as artifacts.
 
-The suites are independently runnable against a started API. Start the API
-with `INVESTAGENT_AI_PROVIDER=disabled` for the AI-status and research suites.
-Research acceptance covers HTTP 501 for valid input with AI disabled and
-HTTP 422 for representative invalid requests. Detailed boundary coverage
-belongs in Pytest. Run from the repository root:
+Research acceptance covers HTTP 501 for valid analysis input with AI disabled
+and HTTP 422 for invalid requests. History acceptance covers the explicit
+save, list, retrieve, and delete lifecycle and rejection of an unknown
+citation. Run from the repository root after installing the locked backend
+dependencies:
 
 ```shell
 uv run --no-project --python 3.12 \
-  --with-requirements tests/robot/requirements.txt robot \
-  --variable API_BASE_URL:http://127.0.0.1:8000 \
-  tests/robot/suites/api
+  --with-requirements tests/robot/requirements.txt \
+  python tests/robot/run_api.py
 ```
 
-Robot output, log, and report files are written to the current directory.
+Select `--suite History` for history alone. Reports are written to
+`test-results/api` unless `--outputdir` is set.
 The direct Robot Framework and RequestsLibrary versions are pinned in
 `tests/robot/requirements.txt`; UI tests add the pinned Browser Library from
 `tests/robot/requirements-ui.txt`. CI and local setup use these same files.
@@ -100,12 +118,11 @@ as artifacts by the UI acceptance workflow, including after test failures.
 Ruff checks backend source and tests:
 
 ```shell
-uv run --locked ruff check src tests
+uv run --locked ruff check src tests evaluation alembic ../tests/robot/run_api.py
 ```
 
-GitHub Actions runs Ruff and Pytest, starts the API, waits for its health
-endpoint, and then runs the Robot Framework API suite. Robot output and HTML
-reports are uploaded even when the suite fails.
+GitHub Actions runs Ruff and Pytest, then uses the isolated Robot API runner.
+Robot output and HTML reports are uploaded even when the suite fails.
 
 The frontend workflow runs linting, TypeScript checks, component tests, and a
 production build. The separate UI acceptance workflow installs Chromium,

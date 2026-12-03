@@ -32,7 +32,7 @@ API Research Analysis Should Reject Blank Source Text
 
 Submit Research Request
     [Arguments]    ${request}    ${expected_status}
-    Create Session    investagent-research    ${API_BASE_URL}
+    Create Session    investagent-research    ${API_BASE_URL}    timeout=${API_REQUEST_TIMEOUT}
     ${response}=    POST On Session
     ...    investagent-research
     ...    /api/v1/research/analyze

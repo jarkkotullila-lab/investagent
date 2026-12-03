@@ -4,8 +4,11 @@ from importlib.metadata import version
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from investagent.configuration import AIConfigurationError, create_ai_provider_from_environment
+from investagent.database import HistoryStorageUnavailable
+from investagent.history_api import router as history_router
 from investagent.ollama import OllamaProvider
 from investagent.providers import (
     AIProvider,
@@ -14,6 +17,11 @@ from investagent.providers import (
     AIProviderTimeoutError,
 )
 from investagent.research_service import ResearchProviderResponseError, ResearchService
+from investagent.research_validation import (
+    COMPANY_MISMATCH_MESSAGE,
+    MISSING_REFERENCES_MESSAGE,
+    UNKNOWN_REFERENCES_MESSAGE,
+)
 from investagent.schemas import (
     COMBINED_SOURCE_TEXT_LIMIT_MESSAGE,
     DUPLICATE_SOURCE_IDS_MESSAGE,
@@ -24,11 +32,18 @@ from investagent.schemas import (
 )
 
 app = FastAPI(title="InvestAgent API", version=version("investagent"))
+app.add_middleware(
+    TrustedHostMiddleware,
+    allowed_hosts=["localhost", "127.0.0.1", "[::1]"],
+    www_redirect=False,
+)
+app.include_router(history_router)
 
 # These Pydantic messages describe types and schema constraints only.
 _SAFE_VALIDATION_TYPES = frozenset({
     "missing", "model_attributes_type", "list_type", "string_type", "string_unicode",
     "string_too_short", "string_too_long", "too_short", "too_long",
+    "int_parsing", "int_type", "greater_than_equal", "less_than_equal",
 })
 _SAFE_VALUE_ERROR_MESSAGES = frozenset(
     f"Value error, {message}"
@@ -36,6 +51,9 @@ _SAFE_VALUE_ERROR_MESSAGES = frozenset(
         NON_BLANK_MESSAGE,
         DUPLICATE_SOURCE_IDS_MESSAGE,
         COMBINED_SOURCE_TEXT_LIMIT_MESSAGE,
+        COMPANY_MISMATCH_MESSAGE,
+        MISSING_REFERENCES_MESSAGE,
+        UNKNOWN_REFERENCES_MESSAGE,
     )
 )
 
@@ -47,15 +65,31 @@ async def request_validation_error_response(
     details = []
     for error in exc.errors():
         error_type = error["type"]
+        location = error["loc"]
         message = error["msg"]
         if error_type == "json_invalid":
             message = "Invalid JSON."
+        elif error_type == "extra_forbidden":
+            # The last location segment is the caller's unexpected field name.
+            location = location[:-1]
+            message = "Unexpected field."
+        elif error_type == "uuid_parsing":
+            message = "Expected a valid UUID."
         elif error_type not in _SAFE_VALIDATION_TYPES and not (
             error_type == "value_error" and message in _SAFE_VALUE_ERROR_MESSAGES
         ):
             message = "Invalid request value."
-        details.append({"loc": error["loc"], "type": error_type, "msg": message})
+        details.append({"loc": location, "type": error_type, "msg": message})
     return JSONResponse(status_code=422, content={"detail": details})
+
+
+@app.exception_handler(HistoryStorageUnavailable)
+async def history_storage_error_response(
+    _request: Request, _exc: HistoryStorageUnavailable
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=503, content={"detail": "Research history database is unavailable."}
+    )
 
 
 def get_ai_provider() -> AIProvider | None:

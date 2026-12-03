@@ -22,7 +22,7 @@ def _provider(handler: Callable[[httpx.Request], httpx.Response]) -> OllamaProvi
 async def _get_ai_status() -> httpx.Response:
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
-        base_url="http://testserver",
+        base_url="http://127.0.0.1",
     ) as client:
         return await client.get("/api/v1/ai/status")
 

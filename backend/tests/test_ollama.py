@@ -57,7 +57,7 @@ def _generate(provider: OllamaProvider) -> str:
 async def _post_research(payload: dict[str, object]) -> httpx.Response:
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
-        base_url="http://testserver",
+        base_url="http://127.0.0.1",
     ) as client:
         return await client.post("/api/v1/research/analyze", json=payload)
 
