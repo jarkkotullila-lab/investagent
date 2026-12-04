@@ -53,12 +53,16 @@ Edit Research Sources And Preserve The Remaining Inputs
     Research Source Count Should Be    2
     Research Source Should Contain    0    ${source_id}    Synthetic report text.
     Research Source Should Contain    1    strategy    Synthetic strategy text.
-    Dashboard Should Fit The Viewport
+    Dashboard Should Fit The Viewport    English form before analysis
     Research Submission Count Should Be    0
     Submit Research Form
     Research Analysis Should Preserve Long Text    ${company}    ${result_text}
     Research Analysis Should Reference Sources    ${source_id}    strategy
-    Dashboard Should Fit The Viewport
+    Dashboard Should Fit The Viewport    English dashboard after analysis
+    Research Analysis Should Fit The Viewport
+    Select Dashboard Language    fi
+    Dashboard Document Language Should Be    fi
+    Dashboard Should Fit The Viewport    Finnish dashboard after analysis
     Research Analysis Should Fit The Viewport
     Research Submission Count Should Be    1
 

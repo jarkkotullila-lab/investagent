@@ -82,9 +82,56 @@ Use A Narrow Dashboard Viewport
     Set Viewport Size    360    800
 
 Dashboard Should Fit The Viewport
-    ${fits}=    Evaluate JavaScript    ${None}
-    ...    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
-    Should Be True    ${fits}    The dashboard should fit without horizontal scrolling.
+    [Arguments]    ${phase}
+    ${layout}=    Evaluate JavaScript    ${None}
+    ...    () => {
+    ...        const root = document.documentElement;
+    ...        const width = root.clientWidth;
+    ...        const scrollX = window.scrollX;
+    ...        const overflowing = [];
+    ...        if (root.scrollWidth > width) {
+    ...            for (const element of document.body.querySelectorAll("*")) {
+    ...                const { left, right, width: boxWidth } = element.getBoundingClientRect();
+    ...                const boxOverflows = boxWidth > 0 && (left + scrollX < 0 || right + scrollX > width);
+    ...                const style = getComputedStyle(element);
+    ...                const hasVisibleOverflow = element.clientWidth > 0 &&
+    ...                    element.scrollWidth > element.clientWidth &&
+    ...                    style.overflowX === "visible";
+    ...                if (boxOverflows || hasVisibleOverflow) {
+    ...                    overflowing.push({
+    ...                        tag: element.tagName,
+    ...                        id: element.id,
+    ...                        className: element.getAttribute("class"),
+    ...                        testId: element.dataset.testid,
+    ...                        left: left + scrollX,
+    ...                        right: right + scrollX,
+    ...                        width: boxWidth,
+    ...                        clientWidth: element.clientWidth,
+    ...                        scrollWidth: element.scrollWidth,
+    ...                        display: style.display,
+    ...                        minInlineSize: style.minInlineSize,
+    ...                        gridTemplateColumns: style.gridTemplateColumns,
+    ...                        fontFamily: style.fontFamily,
+    ...                    });
+    ...                }
+    ...            }
+    ...        }
+    ...        return {
+    ...            viewportWidth: window.innerWidth,
+    ...            clientWidth: width,
+    ...            scrollWidth: root.scrollWidth,
+    ...            scrollX,
+    ...            language: root.lang,
+    ...            fontStatus: document.fonts.status,
+    ...            userAgent: navigator.userAgent,
+    ...            overflowing,
+    ...        };
+    ...    }
+    Log    Dashboard layout (${phase}): ${layout}
+    Should Be Equal As Integers    ${layout}[viewportWidth]    360
+    ...    The narrow scenario should run at a 360-pixel viewport (${phase}).
+    Should Be True    $layout["scrollWidth"] <= $layout["clientWidth"]
+    ...    The dashboard should fit without horizontal scrolling (${phase}). ${layout}
 
 Research Source Count Should Be
     [Arguments]    ${expected_count}
@@ -131,13 +178,17 @@ Research Analysis Should Preserve Long Text
     Get Property    ${ANALYSIS_RISKS} >> css=li    textContent    ==    ${result_text}
 
 Research Analysis Should Fit The Viewport
-    ${fits}=    Evaluate JavaScript    ${RESEARCH_RESULT}
+    ${layout}=    Evaluate JavaScript    ${RESEARCH_RESULT}
     ...    (result) => {
     ...        const { left, right } = result.getBoundingClientRect();
     ...        const viewport = document.documentElement.clientWidth;
-    ...        return left >= 0 && right <= viewport && result.scrollWidth <= result.clientWidth;
+    ...        return { left, right, viewport, clientWidth: result.clientWidth, scrollWidth: result.scrollWidth };
     ...    }
-    Should Be True    ${fits}    The analysis and its content should fit within the viewport.
+    Log    Analysis layout: ${layout}
+    Should Be True    0 <= $layout["left"] <= $layout["right"] <= $layout["viewport"]
+    ...    The analysis should fit within the viewport. ${layout}
+    Should Be True    $layout["scrollWidth"] <= $layout["clientWidth"]
+    ...    The analysis content should fit within its container. ${layout}
 
 Mock Research API Response
     [Arguments]    ${long_text}=${None}
