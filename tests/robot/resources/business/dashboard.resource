@@ -21,7 +21,7 @@ Switch Dashboard Language To English
     Dashboard Document Language Should Be    en
     Dashboard Backend Status Should Be    online    Backend is online
 
-Submit Synthetic Research And Verify Analysis
+Submit Multi-source Example And Verify Analysis
     Mock Research API Response
     Fill Research Form With Example Data
     Research Form Should Contain Example Data
@@ -35,6 +35,46 @@ Submit Synthetic Research And Verify Analysis
     ...    Synthetic opportunity.
     ...    Synthetic risk.
     ...    annual-report-2025
+    ...    strategy-update-2026
+
+Edit Research Sources And Preserve The Remaining Inputs
+    Use A Narrow Dashboard Viewport
+    ${company}=    Evaluate    "Company" + "X" * 193
+    ${result_text}=    Evaluate    "Synthetic" + "Y" * 291
+    ${source_id}=    Evaluate    "report" + "Z" * 194
+    Mock Research API Response    ${result_text}
+    Fill Research Company Name    ${company}
+    Fill Research Source    0    ${source_id}    Synthetic report text.
+    Add Research Source
+    Fill Research Source    1    draft    Synthetic draft text.
+    Add Research Source
+    Fill Research Source    2    strategy    Synthetic strategy text.
+    Remove Research Source    1
+    Research Source Count Should Be    2
+    Research Source Should Contain    0    ${source_id}    Synthetic report text.
+    Research Source Should Contain    1    strategy    Synthetic strategy text.
+    Dashboard Should Fit The Viewport
+    Research Submission Count Should Be    0
+    Submit Research Form
+    Research Analysis Should Preserve Long Text    ${company}    ${result_text}
+    Research Analysis Should Reference Sources    ${source_id}    strategy
+    Dashboard Should Fit The Viewport
+    Research Analysis Should Fit The Viewport
+    Research Submission Count Should Be    1
+
+Correct Duplicate Sources And Analyze Research
+    Mock Research API Response
+    Fill Research Company Name    Example Technologies
+    Fill Research Source    0    report    Synthetic report text.
+    Add Research Source
+    Fill Research Source    1    report    Synthetic strategy text.
+    Submit Research Form
+    Research Form Should Report Duplicate Source IDs
+    Research Submission Count Should Be    0
+    Fill Research Source    1    strategy    Synthetic strategy text.
+    Submit Research Form
+    Research Analysis Should Reference Sources    report    strategy
+    Research Submission Count Should Be    1
 
 Dashboard Should Report Ollama Unavailable While Backend Is Online
     Mock AI Status As Ollama Unavailable

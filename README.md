@@ -37,7 +37,7 @@ decision and local-data/cloud-privacy conventions.
 The backend is an installable FastAPI package with `GET /api/v1/health`,
 `GET /api/v1/ai/status`, Pytest coverage, Ruff checks, and Robot Framework API
 acceptance tests. The React dashboard displays backend and local AI
-availability, supports English and Finnish, and provides a single-source
+availability, supports English and Finnish, and provides a multi-source
 research form with synthetic example data. Local Ollama research is opt-in and
 disabled by default. The research history API saves entries in local SQLite
 when explicitly requested. History is API-only. Authentication and cloud AI
@@ -95,9 +95,22 @@ Source material is preserved in full for accepted requests. These application
 limits apply to parsed fields. The model's context-window capacity depends on
 the model, tokenizer, and prompt overhead.
 
-The single-source form shows localized feedback for blank and over-limit
-fields and sends the original field values. The API enforces the limits for
-every client.
+The research form starts with one source. Enter a company name and a source ID
+and text for each source. Use **Add source** and the numbered **Remove source**
+controls to keep between one and ten sources. The form shows each source's
+text length and the combined character count. Source ID comparison is
+case-sensitive and includes surrounding whitespace. Localized field feedback
+identifies blank fields, length violations, and duplicate IDs before an
+analysis request is sent. The API enforces these rules for every client.
+An invalid submission focuses the first field with an error or the
+combined-length message when only the total is too high. The form rejects
+malformed Unicode without changing the draft.
+
+The form sends the company name as entered so the API can apply its length
+check and normalization. It sends source IDs and texts in their displayed
+order, preserving the field values. During analysis the form is locked.
+Editing a completed draft clears its displayed analysis. Analysis does not
+automatically save research to history.
 
 The successful response contains `company_name` and `summary` strings, plus
 `opportunities`, `risks`, and `source_references` string lists. The company
@@ -352,9 +365,11 @@ npm run build
 
 Component tests mock network requests and do not require a running backend.
 The development server requires the backend only to report its live status
-and AI availability. The research form includes a localized example-fill
-button; replacing any non-empty form data requires confirmation, and the
-button never submits automatically.
+and AI availability. **Fill with example data** loads a synthetic annual
+report and strategy update. The form asks for confirmation before replacing
+any entered data. The example button never submits the form. Switching
+between English and Finnish preserves the draft and any displayed analysis
+and changes only the interface language.
 
 ## Robot Framework API acceptance test
 
@@ -405,8 +420,11 @@ tests/robot/.venv/bin/robot \
 ```
 
 `FRONTEND_BASE_URL` defaults to `http://127.0.0.1:5173`. UI tests use isolated
-browser contexts and mock the health endpoint as unavailable for the offline
-scenario.
+browser contexts, mock the health endpoint as unavailable for the offline
+scenario, and mock the analysis endpoint for multi-source submission and
+validation recovery. To run against a temporary backend, set
+`INVESTAGENT_DATABASE_PATH` to an absolute path in a temporary directory
+and `INVESTAGENT_AI_PROVIDER=disabled` before migrating or starting the API.
 
 ## Planned development phases
 

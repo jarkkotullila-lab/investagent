@@ -52,10 +52,11 @@
       "idle": "Ready for research input.",
       "loading": "Analysis is in progress.",
       "success": "Research analysis complete.",
-      "validation-error": "Enter a company name, source ID, and source text. The limits are {{companyName}} characters for the company name, {{sourceId}} for the source ID, and {{sourceText}} for the source text.",
+      "validation-error": "Correct the highlighted research fields or reduce the combined source length.",
       "backend-unavailable": "The research service or local AI provider is unavailable. Check the local backend and AI provider.",
       "provider-disabled": "The AI provider is disabled. Enable the local Ollama provider to analyze research.",
-      "api-error": "The research request failed. Please try again."
+      "api-error": "The research request failed. Please try again.",
+      "request-rejected": "The research service rejected this input. Review the company name and sources before trying again."
     },
     "result": {
       "title": "Analysis result",
@@ -65,7 +66,23 @@
       "risks": "Risks",
       "sourceReferences": "Source references",
       "noOpportunities": "No opportunities were provided in this analysis.",
-      "noRisks": "No risks were provided in this analysis."
+      "noRisks": "No risks were provided in this analysis.",
+      "referencesNote": "Source references identify supplied material. Verify the analysis against the original sources."
+    },
+    "source": {
+      "number": "Source {{number}}",
+      "count": "Sources: {{used}} / {{limit}}",
+      "textCount": "Characters: {{used}} / {{limit}}",
+      "combinedCount": "Combined source characters: {{used}} / {{limit}}",
+      "add": "Add source",
+      "remove": "Remove source {{number}}"
+    },
+    "validation": {
+      "blank": "Enter at least one non-whitespace character.",
+      "tooLong": "Use at most {{limit}} characters.",
+      "duplicate": "This source ID is already in use.",
+      "combinedTooLong": "Source texts total {{used}} characters. Shorten one or more source texts to use at most {{limit}} characters in total.",
+      "invalidUnicode": "This field contains an invalid Unicode character. Remove or re-enter the affected text."
     }
   }
 }

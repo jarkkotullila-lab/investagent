@@ -25,9 +25,17 @@ Dashboard Supports English And Finnish
     Switch Dashboard Language To Finnish
     Switch Dashboard Language To English
 
-Users Can Submit Research And View Its Analysis
+Users Can Analyze Multiple Sources And See Their References
     [Tags]    smoke    ui
-    Submit Synthetic Research And Verify Analysis
+    Submit Multi-source Example And Verify Analysis
+
+Users Can Edit Sources And View Analysis On A Narrow Screen
+    [Tags]    ui
+    Edit Research Sources And Preserve The Remaining Inputs
+
+Users Can Correct Duplicate Source IDs And Retry
+    [Tags]    ui
+    Correct Duplicate Sources And Analyze Research
 
 Dashboard Shows Ollama Unavailable While Backend Is Online
     [Tags]    ui    ai-status

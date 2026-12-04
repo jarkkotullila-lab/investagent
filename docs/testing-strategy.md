@@ -73,8 +73,15 @@ locked by the package's bundled npm lockfile.
 
 Vitest and React Testing Library cover dashboard rendering, backend and AI
 availability states, the synthetic example fill/confirmation flow, research
-submission and result rendering, local input limits and Finnish length
-feedback, loading/errors, empty-result states, and language changes.
+submission and result rendering. Research coverage includes one to ten
+sources, identity and focus after deleting a middle source, Unicode character
+limits, exact ID matching, ordered request serialization, and client-side
+validation that blocks invalid requests. Tests verify English and Finnish
+feedback, focus and accessible descriptions for field and aggregate errors,
+and source preservation across language changes and API errors. A deferred
+two-source request covers the in-flight form lock and result clearing after
+source removal. Unicode cases cover preserved U+FEFF and rejected isolated
+surrogates. Focus and accessible descriptions are checked in the DOM.
 Network requests are mocked, so component tests do not require a running API.
 
 Run from `frontend/`:
@@ -96,11 +103,16 @@ npm run build
 
 Robot Framework Browser Library tests cover the dashboard, backend and AI
 availability states, example-data population without automatic submission,
-research submission, and English/Finnish language switching. Test suites
+multi-source submission and reference display, source addition and removal,
+duplicate-ID recovery, and English/Finnish language switching. The
+360-pixel scenario checks that long unbroken analysis text wraps and retains
+its full content. Test suites
 express user-visible behavior, business resources coordinate actions, and
 page resources own selectors and browser interactions. Each test opens its
 own browser and context; mocked endpoint responses are installed within the
-relevant test's browser page.
+relevant test's browser page. Browser acceptance uses synthetic data and mocked
+analysis. Live inference remains a separate check for grounding, output
+quality, and the configured model's context capacity.
 
 The user-reported manual smoke test on 2026-11-24 used `qwen2.5:3b`: an initial
 HTTP 503 was handled, a later research request returned HTTP 200, the analysis

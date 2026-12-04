@@ -9,8 +9,12 @@ ${RETRY_STATUS_BUTTON}    css=[data-testid="retry-status"]
 ${AI_STATUS}    css=[data-testid="ai-status"]
 ${AI_STATUS_REFRESH_BUTTON}    css=[data-testid="ai-status-refresh"]
 ${RESEARCH_COMPANY_NAME}    css=[data-testid="research-company-name"]
+${RESEARCH_SOURCES}    css=[data-testid="research-source"]
 ${RESEARCH_SOURCE_ID}    css=[data-testid="research-source-id"]
 ${RESEARCH_SOURCE_TEXT}    css=[data-testid="research-source-text"]
+${RESEARCH_ADD_SOURCE_BUTTON}    css=[data-testid="research-add-source"]
+${RESEARCH_REMOVE_SOURCE_BUTTON}    css=[data-testid="research-remove-source"]
+${RESEARCH_STATUS}    css=[data-testid="research-status"]
 ${RESEARCH_FILL_EXAMPLE_BUTTON}    css=[data-testid="research-fill-example"]
 ${RESEARCH_SUBMIT_BUTTON}    css=[data-testid="research-submit"]
 ${RESEARCH_RESULT}    css=[data-testid="research-result"]
@@ -58,17 +62,48 @@ Make Dashboard Health Endpoint Unavailable
     ...        };
     ...    })(window.fetch.bind(window))
 
-Fill Research Form
-    [Arguments]    ${company_name}    ${source_id}    ${source_text}
+Fill Research Company Name
+    [Arguments]    ${company_name}
     Fill Text    ${RESEARCH_COMPANY_NAME}    ${company_name}
-    Fill Text    ${RESEARCH_SOURCE_ID}    ${source_id}
-    Fill Text    ${RESEARCH_SOURCE_TEXT}    ${source_text}
+
+Fill Research Source
+    [Arguments]    ${index}    ${source_id}    ${source_text}
+    Fill Text    ${RESEARCH_SOURCES} >> nth=${index} >> ${RESEARCH_SOURCE_ID}    ${source_id}
+    Fill Text    ${RESEARCH_SOURCES} >> nth=${index} >> ${RESEARCH_SOURCE_TEXT}    ${source_text}
+
+Add Research Source
+    Click    ${RESEARCH_ADD_SOURCE_BUTTON}
+
+Remove Research Source
+    [Arguments]    ${index}
+    Click    ${RESEARCH_SOURCES} >> nth=${index} >> ${RESEARCH_REMOVE_SOURCE_BUTTON}
+
+Use A Narrow Dashboard Viewport
+    Set Viewport Size    360    800
+
+Dashboard Should Fit The Viewport
+    ${fits}=    Evaluate JavaScript    ${None}
+    ...    () => document.documentElement.scrollWidth <= document.documentElement.clientWidth
+    Should Be True    ${fits}    The dashboard should fit without horizontal scrolling.
+
+Research Source Count Should Be
+    [Arguments]    ${expected_count}
+    Get Element Count    ${RESEARCH_SOURCES}    ==    ${expected_count}
+
+Research Source Should Contain
+    [Arguments]    ${index}    ${source_id}    ${source_text}
+    Get Property    ${RESEARCH_SOURCES} >> nth=${index} >> ${RESEARCH_SOURCE_ID}    value    ==    ${source_id}
+    Get Property    ${RESEARCH_SOURCES} >> nth=${index} >> ${RESEARCH_SOURCE_TEXT}    value    ==    ${source_text}
+
+Research Form Should Report Duplicate Source IDs
+    Get Attribute    ${RESEARCH_STATUS}    data-state    ==    validation-error
+    Get Text    ${RESEARCH_SOURCES} >> nth=1    contains    This source ID is already in use.
 
 Submit Research Form
     Click    ${RESEARCH_SUBMIT_BUTTON}
 
 Research Analysis Should Match
-    [Arguments]    ${company_name}    ${summary}    ${opportunity}    ${risk}    ${source_reference}
+    [Arguments]    ${company_name}    ${summary}    ${opportunity}    ${risk}    @{source_references}
     Wait For Elements State    ${RESEARCH_RESULT}    visible    10s
     ${actual_company}=    Get Text    ${ANALYSIS_COMPANY_NAME}
     Should Be Equal As Strings    ${actual_company}    ${company_name}
@@ -78,40 +113,70 @@ Research Analysis Should Match
     Should Contain    ${actual_opportunities}    ${opportunity}
     ${actual_risks}=    Get Text    ${ANALYSIS_RISKS}
     Should Contain    ${actual_risks}    ${risk}
-    ${actual_sources}=    Get Text    ${ANALYSIS_SOURCE_REFERENCES}
-    Should Contain    ${actual_sources}    ${source_reference}
+    Research Analysis Should Reference Sources    @{source_references}
+
+Research Analysis Should Reference Sources
+    [Arguments]    @{source_references}
+    Wait For Elements State    ${RESEARCH_RESULT}    visible    10s
+    ${actual_sources}=    Evaluate JavaScript    ${ANALYSIS_SOURCE_REFERENCES}
+    ...    (list) => Array.from(list.children, (item) => item.textContent)
+    Should Be Equal    ${actual_sources}    ${source_references}
+
+Research Analysis Should Preserve Long Text
+    [Arguments]    ${company_name}    ${result_text}
+    Wait For Elements State    ${RESEARCH_RESULT}    visible    10s
+    Get Property    ${ANALYSIS_COMPANY_NAME}    textContent    ==    ${company_name}
+    Get Property    ${ANALYSIS_SUMMARY}    textContent    ==    ${result_text}
+    Get Property    ${ANALYSIS_OPPORTUNITIES} >> css=li    textContent    ==    ${result_text}
+    Get Property    ${ANALYSIS_RISKS} >> css=li    textContent    ==    ${result_text}
+
+Research Analysis Should Fit The Viewport
+    ${fits}=    Evaluate JavaScript    ${RESEARCH_RESULT}
+    ...    (result) => {
+    ...        const { left, right } = result.getBoundingClientRect();
+    ...        const viewport = document.documentElement.clientWidth;
+    ...        return left >= 0 && right <= viewport && result.scrollWidth <= result.clientWidth;
+    ...    }
+    Should Be True    ${fits}    The analysis and its content should fit within the viewport.
 
 Mock Research API Response
+    [Arguments]    ${long_text}=${None}
     Evaluate JavaScript    ${None}
-    ...    (originalFetch => {
+    ...    (longText) => {
+    ...        const originalFetch = window.fetch.bind(window);
     ...        window.fetch = (input, init) => {
     ...            const requestUrl = input instanceof Request ? input.url : String(input);
     ...            if (new URL(requestUrl, window.location.href).pathname === "/api/v1/research/analyze") {
     ...                window.__researchSubmissionCount = (window.__researchSubmissionCount || 0) + 1;
+    ...                const { company_name, sources } = JSON.parse(init.body);
     ...                return Promise.resolve(new Response(JSON.stringify({
-    ...                    company_name: "Example Technologies",
-    ...                    summary: "Synthetic analysis based on the submitted research.",
-    ...                    opportunities: ["Synthetic opportunity."],
-    ...                    risks: ["Synthetic risk."],
-    ...                    source_references: ["annual-report-2025"]
+    ...                    company_name,
+    ...                    summary: longText ?? "Synthetic analysis based on the submitted research.",
+    ...                    opportunities: [longText ?? "Synthetic opportunity."],
+    ...                    risks: [longText ?? "Synthetic risk."],
+    ...                    source_references: sources.map(source => source.source_id)
     ...                }), { status: 200, headers: { "Content-Type": "application/json" } }));
     ...            }
     ...            return originalFetch(input, init);
     ...        };
     ...        window.__researchSubmissionCount = 0;
-    ...    })(window.fetch.bind(window))
+    ...    }
+    ...    arg=${long_text}
 
 Fill Research Form With Example Data
     Click    ${RESEARCH_FILL_EXAMPLE_BUTTON}
 
 Research Form Should Contain Example Data
     Get Property    ${RESEARCH_COMPANY_NAME}    value    ==    Example Technologies
-    Get Property    ${RESEARCH_SOURCE_ID}    value    ==    annual-report-2025
-    Get Property
-    ...    ${RESEARCH_SOURCE_TEXT}
-    ...    value
-    ...    ==
+    Research Source Count Should Be    2
+    Research Source Should Contain
+    ...    0
+    ...    annual-report-2025
     ...    Example Technologies reported revenue growth of 12 percent in 2025. Operating costs decreased by 5 percent. The company plans to expand into European markets in 2027. Increasing competition and dependence on a single major customer remain significant risks.
+    Research Source Should Contain
+    ...    1
+    ...    strategy-update-2026
+    ...    In a synthetic strategy update, Example Technologies reported a pilot program with two new distributors. Both pilots have yet to convert into long-term agreements.
 
 Research Submission Count Should Be
     [Arguments]    ${expected_count}

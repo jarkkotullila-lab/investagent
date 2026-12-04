@@ -52,10 +52,11 @@
       "idle": "Valmis vastaanottamaan tutkimustietoja.",
       "loading": "Analyysi on käynnissä.",
       "success": "Tutkimusanalyysi on valmis.",
-      "validation-error": "Anna yrityksen nimi, lähteen tunniste ja lähteen teksti. Enimmäispituudet merkkeinä ovat yrityksen nimelle {{companyName}}, lähteen tunnisteelle {{sourceId}} ja lähteen tekstille {{sourceText}}.",
+      "validation-error": "Korjaa merkityt kentät tai lyhennä lähdetekstejä.",
       "backend-unavailable": "Tutkimuspalvelu tai paikallinen tekoälypalvelu ei ole käytettävissä. Tarkista taustapalvelu ja tekoälypalvelu.",
       "provider-disabled": "Tekoälypalvelu ei ole käytössä. Ota paikallinen Ollama-palvelu käyttöön tutkimuksen analysointia varten.",
-      "api-error": "Tutkimuspyyntö epäonnistui. Yritä uudelleen."
+      "api-error": "Tutkimuspyyntö epäonnistui. Yritä uudelleen.",
+      "request-rejected": "Tutkimuspalvelu hylkäsi syötteen. Tarkista yrityksen nimi ja lähteet ennen uutta yritystä."
     },
     "result": {
       "title": "Analyysin tulos",
@@ -65,7 +66,23 @@
       "risks": "Riskit",
       "sourceReferences": "Lähdeviitteet",
       "noOpportunities": "Tässä analyysissä ei annettu mahdollisuuksia.",
-      "noRisks": "Tässä analyysissä ei annettu riskejä."
+      "noRisks": "Tässä analyysissä ei annettu riskejä.",
+      "referencesNote": "Lähdeviitteet osoittavat annettuun aineistoon. Tarkista analyysi alkuperäisistä lähteistä."
+    },
+    "source": {
+      "number": "Lähde {{number}}",
+      "count": "Lähteitä: {{used}} / {{limit}}",
+      "textCount": "Merkkejä: {{used}} / {{limit}}",
+      "combinedCount": "Lähdetekstien merkkejä yhteensä: {{used}} / {{limit}}",
+      "add": "Lisää lähde",
+      "remove": "Poista lähde {{number}}"
+    },
+    "validation": {
+      "blank": "Kirjoita vähintään yksi merkki, joka ei ole tyhjämerkki.",
+      "tooLong": "Käytä enintään {{limit}} merkkiä.",
+      "duplicate": "Tämä lähteen tunniste on jo käytössä.",
+      "combinedTooLong": "Lähdeteksteissä on yhteensä {{used}} merkkiä. Lyhennä yhtä tai useampaa lähdetekstiä niin, että merkkejä on yhteensä enintään {{limit}}.",
+      "invalidUnicode": "Kentässä on virheellinen Unicode-merkki. Poista virheellinen kohta tai kirjoita se uudelleen."
     }
   }
 }
