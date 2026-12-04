@@ -86,6 +86,7 @@ Dashboard Should Fit The Viewport
     ${layout}=    Evaluate JavaScript    ${None}
     ...    () => {
     ...        const root = document.documentElement;
+    ...        const header = document.querySelector(".app-header");
     ...        const width = root.clientWidth;
     ...        const scrollX = window.scrollX;
     ...        const overflowing = [];
@@ -120,6 +121,8 @@ Dashboard Should Fit The Viewport
     ...            viewportWidth: window.innerWidth,
     ...            clientWidth: width,
     ...            scrollWidth: root.scrollWidth,
+    ...            headerClientWidth: header.clientWidth,
+    ...            headerScrollWidth: header.scrollWidth,
     ...            scrollX,
     ...            language: root.lang,
     ...            fontStatus: document.fonts.status,
@@ -132,6 +135,8 @@ Dashboard Should Fit The Viewport
     ...    The narrow scenario should run at a 360-pixel viewport (${phase}).
     Should Be True    $layout["scrollWidth"] <= $layout["clientWidth"]
     ...    The dashboard should fit without horizontal scrolling (${phase}). ${layout}
+    Should Be True    $layout["headerScrollWidth"] <= $layout["headerClientWidth"]
+    ...    The dashboard header should fit its content (${phase}). ${layout}
 
 Research Source Count Should Be
     [Arguments]    ${expected_count}
