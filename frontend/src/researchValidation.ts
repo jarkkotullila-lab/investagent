@@ -69,3 +69,31 @@ export function validateResearch(companyName: string, sources: ResearchSource[])
       fields.some(({ idError, textError }) => idError !== null || textError !== null),
   };
 }
+
+export interface ResearchAnalysis {
+  company_name: string;
+  summary: string;
+  opportunities: string[];
+  risks: string[];
+  source_references: string[];
+}
+
+export function isResearchAnalysis(value: unknown): value is ResearchAnalysis {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "company_name" in value &&
+    typeof value.company_name === "string" &&
+    "summary" in value &&
+    typeof value.summary === "string" &&
+    "opportunities" in value &&
+    Array.isArray(value.opportunities) &&
+    value.opportunities.every((item) => typeof item === "string") &&
+    "risks" in value &&
+    Array.isArray(value.risks) &&
+    value.risks.every((item) => typeof item === "string") &&
+    "source_references" in value &&
+    Array.isArray(value.source_references) &&
+    value.source_references.every((item) => typeof item === "string")
+  );
+}

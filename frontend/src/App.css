@@ -537,3 +537,152 @@
     }
   }
 }
+
+.workspace-nav,
+.research-workspace {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.workspace-nav [aria-current="page"] {
+  background: var(--surface-muted);
+  border-color: var(--accent);
+  font-weight: 650;
+}
+
+.history-card {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.history-card h3,
+.history-card h4 {
+  color: var(--text-strong);
+  margin: 0;
+}
+
+.history-list,
+.history-sources ul {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.history-entry-button {
+  display: grid;
+  gap: 4px;
+  inline-size: 100%;
+  text-align: start;
+}
+
+.history-company,
+.preserved-text,
+.analysis-result-heading h3,
+.analysis-summary p,
+.analysis-card li {
+  white-space: pre-wrap;
+}
+
+.history-company {
+  font-weight: 650;
+}
+
+.history-card time,
+.history-dialog time {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.history-sources,
+.history-provenance {
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+}
+
+.history-sources li {
+  background: var(--surface-muted);
+  border-radius: 8px;
+  padding: 12px;
+}
+
+.history-sources p {
+  line-height: 1.6;
+  margin: 6px 0 0;
+}
+
+.history-provenance dl,
+.history-provenance dd {
+  margin: 0;
+}
+
+.history-provenance dl {
+  display: grid;
+  gap: 8px;
+}
+
+.history-provenance dt {
+  font-weight: 650;
+}
+
+.save-research {
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding-top: 16px;
+}
+
+.delete-button {
+  background: var(--surface);
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  color: var(--danger);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 10px 14px;
+}
+
+.delete-button:hover:not([aria-disabled="true"]) {
+  background: #fff3f3;
+}
+
+.delete-button:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.research-card [aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.65;
+}
+
+.research-card .example-button[aria-disabled="true"]:hover {
+  background: transparent;
+}
+
+.history-dialog {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: inherit;
+  inline-size: min(440px, calc(100% - 32px));
+  overflow-wrap: anywhere;
+  padding: 20px;
+}
+
+.history-dialog::backdrop {
+  background: rgb(23 35 46 / 45%);
+}
+
+.workspace-feedback {
+  display: grid;
+  gap: 8px;
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

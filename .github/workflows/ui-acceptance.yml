@@ -32,6 +32,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/robot-ui-results"
+          history_dir="$(mktemp -d "$RUNNER_TEMP/investagent-ui.XXXXXX")"
+          export INVESTAGENT_DATABASE_PATH="$history_dir/history.sqlite3"
+          export INVESTAGENT_AI_PROVIDER=disabled
+          (cd backend && .venv/bin/python -m alembic upgrade head)
           backend/.venv/bin/uvicorn investagent.main:app --app-dir backend/src --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/investagent-api.log" 2>&1 &
           echo "$!" > "$RUNNER_TEMP/investagent-api.pid"
           frontend/node_modules/.bin/vite frontend --config frontend/vite.config.ts --host 127.0.0.1 --port 5173 --strictPort > "$RUNNER_TEMP/investagent-frontend.log" 2>&1 &

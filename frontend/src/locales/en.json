@@ -84,5 +84,70 @@
       "combinedTooLong": "Source texts total {{used}} characters. Shorten one or more source texts to use at most {{limit}} characters in total.",
       "invalidUnicode": "This field contains an invalid Unicode character. Remove or re-enter the affected text."
     }
+  },
+  "history": {
+    "navigation": {
+      "label": "Research workspace",
+      "research": "Research",
+      "history": "History"
+    },
+    "save": {
+      "note": "Saving stores the original source text and analysis in a local plaintext database.",
+      "action": "Save research",
+      "retry": "Retry save",
+      "saving": "Saving research…",
+      "saved": "Research saved.",
+      "removed": "This saved research was removed from history.",
+      "rejected": "The save request was rejected. The analysis is still available.",
+      "storage": "Research was not saved because local storage is unavailable. Try again when storage is available.",
+      "uncertain": "The save could not be confirmed. Check History before trying to save this research again. Another save could create a duplicate."
+    },
+    "list": {
+      "title": "Research history",
+      "entries": "Saved research entries",
+      "refresh": "Refresh history",
+      "retry": "Retry history",
+      "loading": "Loading research history…",
+      "empty": "No saved research yet.",
+      "emptyPage": "There are no entries on this page. Go to the previous page or refresh history.",
+      "pagination": "History pages",
+      "previous": "Previous page",
+      "next": "Next page",
+      "page": "Page {{number}}"
+    },
+    "detail": {
+      "title": "Saved research",
+      "back": "Back to history",
+      "created": "Saved",
+      "loading": "Loading saved research…",
+      "refresh": "Check entry again",
+      "sources": "Original sources",
+      "provenance": "Provenance supplied by the caller (unverified)",
+      "provider": "Provider",
+      "model": "Model",
+      "promptVersion": "Prompt version"
+    },
+    "delete": {
+      "feedback": "Research history deletion updates",
+      "action": "Delete saved research",
+      "title": "Delete this saved research?",
+      "confirmEntry": "Entry: {{company}}.",
+      "note": "Deletion removes the entry from history. Recoverable copies may remain in SQLite or backups.",
+      "cancel": "Cancel",
+      "confirm": "Delete entry",
+      "pending": "Deleting saved research…",
+      "deleted": "Saved research deleted.",
+      "missing": "This entry is already missing. History has been updated.",
+      "rejected": "The deletion request was rejected. The entry is still shown.",
+      "storage": "The entry could not be deleted because local storage is unavailable. Try again when storage is available.",
+      "uncertain": "Deletion could not be confirmed. Check the entry again before trying to delete it."
+    },
+    "errors": {
+      "missing": "This saved entry no longer exists.",
+      "rejected": "The history request was rejected.",
+      "storage": "Local research storage is unavailable.",
+      "network": "Could not connect to research history.",
+      "unexpected": "Research history returned an unexpected response."
+    }
   }
 }

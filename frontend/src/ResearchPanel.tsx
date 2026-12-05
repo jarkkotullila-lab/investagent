@@ -1,7 +1,11 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import type { CompletedResearch } from "./historyApi";
+import ResearchAnalysisResult from "./ResearchAnalysisResult";
+import ResearchSave from "./ResearchSave";
 import ResearchSourceEditor from "./ResearchSourceEditor";
 import {
+  isResearchAnalysis,
   RESEARCH_LIMITS,
   validateResearch,
   type ResearchRequest,
@@ -17,14 +21,6 @@ type ResearchState =
   | "backend-unavailable"
   | "provider-disabled"
   | "api-error";
-
-interface ResearchAnalysis {
-  company_name: string;
-  summary: string;
-  opportunities: string[];
-  risks: string[];
-  source_references: string[];
-}
 
 interface SourceEntry {
   editorId: string;
@@ -45,41 +41,25 @@ const EXAMPLE_RESEARCH: ResearchRequest = {
   ],
 };
 
-function isResearchAnalysis(value: unknown): value is ResearchAnalysis {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "company_name" in value &&
-    typeof value.company_name === "string" &&
-    "summary" in value &&
-    typeof value.summary === "string" &&
-    "opportunities" in value &&
-    Array.isArray(value.opportunities) &&
-    value.opportunities.every((item) => typeof item === "string") &&
-    "risks" in value &&
-    Array.isArray(value.risks) &&
-    value.risks.every((item) => typeof item === "string") &&
-    "source_references" in value &&
-    Array.isArray(value.source_references) &&
-    value.source_references.every((item) => typeof item === "string")
-  );
+interface Props {
+  onHistoryChanged: () => void;
+  isSavedEntryAbsent: (id: string) => boolean;
 }
 
-export default function ResearchPanel() {
+export default function ResearchPanel({ onHistoryChanged, isSavedEntryAbsent }: Props) {
   const { t } = useTranslation();
   const nextEditorId = useRef(1);
   const submitting = useRef(false);
+  const saving = useRef(false);
+  const [savePending, setSavePending] = useState(false);
   const [focusTarget, setFocusTarget] = useState<{ id: string } | null>(null);
   const [companyName, setCompanyName] = useState("");
   const [sources, setSources] = useState<SourceEntry[]>([
     { editorId: "research-source-0", source: { source_id: "", text: "" } },
   ]);
   const [researchState, setResearchState] = useState<ResearchState>("idle");
-  const [completedResearch, setCompletedResearch] = useState<{
-    request: ResearchRequest;
-    analysis: ResearchAnalysis;
-  } | null>(null);
-  const analysis = completedResearch?.analysis;
+  const completedCount = useRef(0);
+  const [completedResearch, setCompletedResearch] = useState<(CompletedResearch & { sequence: number }) | null>(null);
   const sourceValues = sources.map(({ source }) => source);
   const validation = validateResearch(companyName, sourceValues);
   const loading = researchState === "loading";
@@ -105,7 +85,7 @@ export default function ResearchPanel() {
   }
 
   function startEditing() {
-    if (submitting.current) {
+    if (submitting.current || saving.current) {
       return false;
     }
     setCompletedResearch(null);
@@ -133,7 +113,7 @@ export default function ResearchPanel() {
   }
 
   function fillExampleData() {
-    if (submitting.current) {
+    if (submitting.current || saving.current) {
       return;
     }
     const hasResearchData = companyName.length > 0 ||
@@ -150,7 +130,7 @@ export default function ResearchPanel() {
 
   async function submitResearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting.current) {
+    if (submitting.current || saving.current) {
       return;
     }
 
@@ -217,7 +197,7 @@ export default function ResearchPanel() {
         return;
       }
 
-      setCompletedResearch({ request, analysis: result });
+      setCompletedResearch({ request, analysis: result, sequence: ++completedCount.current });
       setResearchState("success");
     } finally {
       submitting.current = false;
@@ -227,7 +207,7 @@ export default function ResearchPanel() {
   return (
     <section className="research-card" aria-labelledby="research-title">
       <div className="research-heading">
-        <h2 id="research-title">{t("research.title")}</h2>
+        <h2 id="research-title" tabIndex={-1}>{t("research.title")}</h2>
         <p>{t("research.description")}</p>
       </div>
       <form
@@ -235,7 +215,7 @@ export default function ResearchPanel() {
         noValidate
         onSubmit={(event) => void submitResearch(event)}
       >
-        <fieldset className="research-fields" disabled={loading}>
+        <fieldset className="research-fields" disabled={loading || savePending}>
           <div className="research-field research-field--company">
             <label htmlFor="research-company-name">{t("research.companyName")}</label>
             <input
@@ -352,62 +332,20 @@ export default function ResearchPanel() {
         {t(`research.status.${visibleState}`)}
       </p>
 
-      {analysis && (
-        <section
-          className="research-result"
-          aria-labelledby="research-result-title"
-          data-testid="research-result"
-        >
-          <div className="analysis-result-heading">
-            <p className="analysis-eyebrow">{t("research.result.title")}</p>
-            <h3 id="research-result-title" data-testid="analysis-company-name">
-              {analysis.company_name}
-            </h3>
-          </div>
-          <section className="analysis-summary" aria-labelledby="summary-title">
-            <h4 id="summary-title">{t("research.result.summary")}</h4>
-            <p data-testid="analysis-summary">{analysis.summary}</p>
-          </section>
-          <div className="analysis-cards">
-            <section className="analysis-card analysis-card--opportunities">
-              <h4>{t("research.result.opportunities")}</h4>
-              {analysis.opportunities.length > 0 ? (
-                <ul data-testid="analysis-opportunities">
-                  {analysis.opportunities.map((opportunity, index) => (
-                    <li key={`${opportunity}-${index}`}>{opportunity}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p data-testid="analysis-opportunities-empty">
-                  {t("research.result.noOpportunities")}
-                </p>
-              )}
-            </section>
-            <section className="analysis-card analysis-card--risks">
-              <h4>{t("research.result.risks")}</h4>
-              {analysis.risks.length > 0 ? (
-                <ul data-testid="analysis-risks">
-                  {analysis.risks.map((risk, index) => (
-                    <li key={`${risk}-${index}`}>{risk}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p data-testid="analysis-risks-empty">
-                  {t("research.result.noRisks")}
-                </p>
-              )}
-            </section>
-          </div>
-          <section className="analysis-sources" aria-labelledby="sources-title">
-            <h4 id="sources-title">{t("research.result.sourceReferences")}</h4>
-            <p className="research-count">{t("research.result.referencesNote")}</p>
-            <ul data-testid="analysis-source-references">
-              {analysis.source_references.map((reference, index) => (
-                <li key={`${reference}-${index}`}>{reference}</li>
-              ))}
-            </ul>
-          </section>
-        </section>
+      {completedResearch && (
+        <>
+          <ResearchAnalysisResult analysis={completedResearch.analysis} />
+          <ResearchSave
+            key={completedResearch.sequence}
+            research={completedResearch}
+            onHistoryChanged={onHistoryChanged}
+            isSavedEntryAbsent={isSavedEntryAbsent}
+            onPendingChange={(pending) => {
+              saving.current = pending;
+              setSavePending(pending);
+            }}
+          />
+        </>
       )}
     </section>
   );

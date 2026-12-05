@@ -84,5 +84,70 @@
       "combinedTooLong": "Lähdeteksteissä on yhteensä {{used}} merkkiä. Lyhennä yhtä tai useampaa lähdetekstiä niin, että merkkejä on yhteensä enintään {{limit}}.",
       "invalidUnicode": "Kentässä on virheellinen Unicode-merkki. Poista virheellinen kohta tai kirjoita se uudelleen."
     }
+  },
+  "history": {
+    "navigation": {
+      "label": "Tutkimustyötila",
+      "research": "Tutkimus",
+      "history": "Historia"
+    },
+    "save": {
+      "note": "Tallennus säilyttää alkuperäiset lähdetekstit ja analyysin paikallisessa salaamattomassa tietokannassa.",
+      "action": "Tallenna tutkimus",
+      "retry": "Yritä tallennusta uudelleen",
+      "saving": "Tallennetaan tutkimusta…",
+      "saved": "Tutkimus tallennettu.",
+      "removed": "Tallennettu tutkimus on poistettu historiasta.",
+      "rejected": "Tallennuspyyntö hylättiin. Analyysi on edelleen käytettävissä.",
+      "storage": "Tutkimusta ei tallennettu, koska paikallinen tietokanta ei ole käytettävissä. Yritä uudelleen, kun tietokanta on käytettävissä.",
+      "uncertain": "Tallennusta ei voitu varmistaa. Tarkista historia ennen uutta tallennusta. Uusi tallennus voi luoda kaksoiskappaleen."
+    },
+    "list": {
+      "title": "Tutkimushistoria",
+      "entries": "Tallennetut tutkimukset",
+      "refresh": "Päivitä historia",
+      "retry": "Yritä ladata historia uudelleen",
+      "loading": "Ladataan tutkimushistoriaa…",
+      "empty": "Tallennettuja tutkimuksia ei vielä ole.",
+      "emptyPage": "Tällä sivulla ei ole merkintöjä. Siirry edelliselle sivulle tai päivitä historia.",
+      "pagination": "Historian sivut",
+      "previous": "Edellinen sivu",
+      "next": "Seuraava sivu",
+      "page": "Sivu {{number}}"
+    },
+    "detail": {
+      "title": "Tallennettu tutkimus",
+      "back": "Takaisin historiaan",
+      "created": "Tallennettu",
+      "loading": "Ladataan tallennettua tutkimusta…",
+      "refresh": "Tarkista merkintä uudelleen",
+      "sources": "Alkuperäiset lähteet",
+      "provenance": "Lähettäjän ilmoittamat alkuperätiedot (vahvistamattomat)",
+      "provider": "Palveluntarjoaja",
+      "model": "Malli",
+      "promptVersion": "Kehoteversio"
+    },
+    "delete": {
+      "feedback": "Tutkimushistorian poistojen tila",
+      "action": "Poista tallennettu tutkimus",
+      "title": "Poistetaanko tallennettu tutkimus?",
+      "confirmEntry": "Merkintä: {{company}}.",
+      "note": "Poisto poistaa merkinnän historiasta. Palautettavia kopioita voi jäädä SQLite-tietokantaan tai varmuuskopioihin.",
+      "cancel": "Peruuta",
+      "confirm": "Poista merkintä",
+      "pending": "Poistetaan tallennettua tutkimusta…",
+      "deleted": "Tallennettu tutkimus poistettiin.",
+      "missing": "Merkintää ei enää löydy. Historia päivitettiin.",
+      "rejected": "Poistopyyntö hylättiin. Merkintä näkyy edelleen.",
+      "storage": "Merkintää ei voitu poistaa, koska paikallinen tietokanta ei ole käytettävissä. Yritä uudelleen, kun tietokanta on käytettävissä.",
+      "uncertain": "Poistoa ei voitu varmistaa. Tarkista merkintä ennen uutta poistoyritystä."
+    },
+    "errors": {
+      "missing": "Tallennettua merkintää ei enää löydy.",
+      "rejected": "Historiapyyntö hylättiin.",
+      "storage": "Paikallinen tutkimustietokanta ei ole käytettävissä.",
+      "network": "Tutkimushistoriaan ei saatu yhteyttä.",
+      "unexpected": "Tutkimushistoria palautti odottamattoman vastauksen."
+    }
   }
 }

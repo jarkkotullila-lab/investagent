@@ -84,6 +84,20 @@ source removal. Unicode cases cover preserved U+FEFF and rejected isolated
 surrogates. Focus and accessible descriptions are checked in the DOM.
 Network requests are mocked, so component tests do not require a running API.
 
+History component tests cover explicit multi-source saves, exact request and
+analysis association, duplicate-request guards, and confirmed versus uncertain
+write outcomes. List and detail tests exercise HTTP status handling,
+pagination, out-of-order responses, exact plain-text display, and localizing
+the view without losing active state. Ordered fixtures include timestamp
+ties and a final page of exactly 20 entries. Deletion tests cover cancelling
+the dialog, keyboard navigation while the operation is pending, late results
+when another entry is open, HTTP 204 and 404, and deleting the final entry on
+a later page. Save feedback tests distinguish deletion of the saved entry
+from deletion of another entry and verify reconciliation after an uncertain
+delete. Deferred requests and fake timers cover caller cancellation, request
+deadlines without modern AbortSignal helpers, and uncertain write outcomes.
+The dashboard tests also check that analysis and history can fail independently.
+
 Run from `frontend/`:
 
 ```shell
@@ -106,13 +120,32 @@ availability states, example-data population without automatic submission,
 multi-source submission and reference display, source addition and removal,
 duplicate-ID recovery, and English/Finnish language switching. The
 360-pixel scenario checks that long unbroken analysis text wraps and retains
-its full content. Test suites
-express user-visible behavior, business resources coordinate actions, and
-page resources own selectors and browser interactions. Each test opens its
-own browser and context; mocked endpoint responses are installed within the
-relevant test's browser page. Browser acceptance uses synthetic data and mocked
-analysis. Live inference remains a separate check for grounding, output
-quality, and the configured model's context capacity.
+its full content. History scenarios cover analyzing and explicitly saving
+research, reopening the saved analysis and original sources, preserving a
+draft across views, cancelling and confirming deletion, recovering from a
+storage error, and reading history with Ollama unavailable. A held synthetic
+DELETE exercises real Chromium keyboard navigation back to the research
+draft and verifies that completion preserves focus. The 360-pixel history
+scenario checks the list and details in both languages, original content
+rendered as plain text, the dialog's bounds and horizontal scroll width, and
+keyboard reachability of both confirmation actions. Viewport checks retain
+geometry diagnostics for the page and header.
+
+Test suites express user-visible behavior, business resources coordinate
+actions, and page resources own selectors and browser interactions. Each
+test opens its own browser and context. Before the app loads, a fetch mock
+and Playwright route guard block unexpected history traffic. Teardown
+reports any blocked requests, including errors caught by the application.
+An in-browser sentinel verifies that unexpected relative, absolute, and
+`Request` URLs never reach the underlying fetch. A direct XMLHttpRequest
+checks the route guard, and the audit survives a page navigation. Browser
+history and analysis responses use synthetic in-page mocks. UI CI migrates
+a temporary database and starts the loopback API with AI disabled. The isolated Robot API suite
+exercises the actual SQLite save, list, retrieve, and delete lifecycle.
+In separate manual acceptance, use synthetic input to analyze and save in
+the browser, reload and reopen the saved entry from SQLite, and confirm
+deletion. Live inference also remains a separate check for grounding,
+output quality, and the configured model's context capacity.
 
 The user-reported manual smoke test on 2026-11-24 used `qwen2.5:3b`: an initial
 HTTP 503 was handled, a later research request returned HTTP 200, the analysis

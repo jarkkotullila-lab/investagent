@@ -39,8 +39,8 @@ The backend is an installable FastAPI package with `GET /api/v1/health`,
 acceptance tests. The React dashboard displays backend and local AI
 availability, supports English and Finnish, and provides a multi-source
 research form with synthetic example data. Local Ollama research is opt-in and
-disabled by default. The research history API saves entries in local SQLite
-when explicitly requested. History is API-only. Authentication and cloud AI
+disabled by default. The dashboard can explicitly save completed research to
+local SQLite and browse and delete saved entries. Authentication and cloud AI
 integration remain deferred.
 
 ## Backend development
@@ -364,12 +364,48 @@ npm run build
 ```
 
 Component tests mock network requests and do not require a running backend.
-The development server requires the backend only to report its live status
-and AI availability. **Fill with example data** loads a synthetic annual
-report and strategy update. The form asks for confirmation before replacing
-any entered data. The example button never submits the form. Switching
-between English and Finnish preserves the draft and any displayed analysis
-and changes only the interface language.
+The development server uses the backend for status, analysis, and history.
+**Fill with example data** loads a synthetic annual report and strategy
+update. The form asks for confirmation before replacing any entered data.
+Switching between English and Finnish preserves the draft and displayed
+analysis.
+
+### Using research history
+
+1. In **Research**, enter the company and sources and select **Analyze
+   research**. When the result is ready, select **Save research** to save the
+   submitted sources in their original order with their exact IDs and text,
+   along with the associated analysis. The UI omits optional provenance from
+   its save request. Editing the draft clears the result and its save action.
+2. Open **History** to browse server-ordered pages of up to 20 entries. Use
+   **Previous page**, **Next page**, and **Refresh history**. Open an entry to
+   read the analysis, references, original sources, and any unverified
+   caller-supplied provenance. Dates display in UTC using the selected
+   language. **Back to history** returns to the current page.
+3. From an open entry, select **Delete saved research** and confirm the named
+   entry, or select **Cancel** to keep it. Confirmation closes the dialog
+   and the workspace shows the deletion in progress. You can continue
+   research or open another entry while it runs. The list reloads after
+   confirmed deletion and moves to an earlier page if needed. If the
+   outcome is uncertain, use **Check entry again** before retrying.
+
+Migrate the local database before using history. History works with local AI
+disabled or Ollama unavailable. Saving, browsing, and deleting use the local
+history API independently of inference. Switching views keeps the active
+research draft and result in memory. The UI leaves browser storage untouched.
+
+The local database contains plaintext source material and analysis. Deleting
+an entry removes it from the history list. Recoverable copies can remain in
+SQLite, its sidecar files, or backups. Once a save is confirmed, the UI
+disables the save action for that completed result. If that entry is later
+confirmed absent, the result reports its removal and the save action stays
+disabled. If the save response is lost or invalid, check **History** for the
+entry before generating and saving the research again.
+The UI leaves an uncertain save locked for that result. Repeated POSTs from
+another session or client, or separately completed analyses, can create
+duplicates because each accepted POST creates a new entry. Offset-based pages
+can shift after concurrent changes, and **Next page** after a full final
+page can show an empty page because the API returns no total count.
 
 ## Robot Framework API acceptance test
 
@@ -422,9 +458,13 @@ tests/robot/.venv/bin/robot \
 `FRONTEND_BASE_URL` defaults to `http://127.0.0.1:5173`. UI tests use isolated
 browser contexts, mock the health endpoint as unavailable for the offline
 scenario, and mock the analysis endpoint for multi-source submission and
-validation recovery. To run against a temporary backend, set
-`INVESTAGENT_DATABASE_PATH` to an absolute path in a temporary directory
-and `INVESTAGENT_AI_PROVIDER=disabled` before migrating or starting the API.
+validation recovery. Each Browser context installs its history guard before
+loading the app. History scenarios enable synthetic history responses, and
+unexpected history requests fail the test. The separate Robot API suite
+verifies real SQLite persistence in a temporary database. For local Browser
+acceptance, set `INVESTAGENT_DATABASE_PATH` to an absolute path in a temporary
+directory and set `INVESTAGENT_AI_PROVIDER=disabled` before migrating or
+starting the API. The UI acceptance workflow uses the same isolation.
 
 ## Planned development phases
 

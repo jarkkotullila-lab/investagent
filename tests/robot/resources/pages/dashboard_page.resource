@@ -1,5 +1,5 @@
 *** Settings ***
-Library    Browser
+Resource    ../common/browser_setup.resource
 
 *** Variables ***
 ${APP_NAME}    css=[data-testid="app-name"]
