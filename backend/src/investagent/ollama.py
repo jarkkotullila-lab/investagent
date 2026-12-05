@@ -1,3 +1,4 @@
+import asyncio
 import ipaddress
 import math
 from urllib.parse import urlsplit
@@ -11,6 +12,9 @@ from investagent.providers import (
 )
 
 MODEL_LIST_TIMEOUT_SECONDS = 2.0
+DOCKER_DESKTOP_OLLAMA_URL = "http://host.docker.internal:11434"
+DESKTOP_MIN_TIMEOUT_SECONDS = 0.1
+DESKTOP_MAX_TIMEOUT_SECONDS = 120.0
 
 
 class OllamaProvider:
@@ -20,23 +24,47 @@ class OllamaProvider:
         model: str,
         timeout: float,
         transport: httpx.AsyncBaseTransport | None = None,
+        *,
+        docker_desktop: bool = False,
     ) -> None:
-        self.base_url = self._validate_base_url(base_url)
-        if not model.strip():
+        if docker_desktop:
+            if base_url != DOCKER_DESKTOP_OLLAMA_URL:
+                raise ValueError("Docker Desktop Ollama uses a fixed endpoint.")
+            self.base_url = DOCKER_DESKTOP_OLLAMA_URL
+        else:
+            self.base_url = self._validate_base_url(base_url)
+        self.model = model.strip()
+        if not self.model:
             raise ValueError("Ollama model must not be empty.")
+        # Ollama recognizes :cloud and legacy :<tag>-cloud source suffixes.
+        # Check the model component so a registry port is never treated as a tag.
+        _, separator, tag = self.model.rsplit("/", 1)[-1].rpartition(":")
+        tag = tag.strip().lower()
+        if separator and (tag == "cloud" or tag.endswith("-cloud")):
+            raise ValueError("Cloud model references are unsupported. Select a local Ollama model.")
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("Ollama timeout must be a finite positive number.")
+        if docker_desktop and not (
+            DESKTOP_MIN_TIMEOUT_SECONDS <= timeout <= DESKTOP_MAX_TIMEOUT_SECONDS
+        ):
+            raise ValueError("Docker Desktop Ollama timeout must be between 0.1 and 120 seconds.")
 
-        self.model = model.strip()
         self.timeout = timeout
+        self._generation_deadline = timeout if docker_desktop else None
         self._transport = transport
+        # Native Ollama validates the requested Host when listening on loopback.
+        self._headers = {"Host": "127.0.0.1:11434"} if docker_desktop else None
 
     async def generate(self, prompt: str) -> str:
         try:
-            async with httpx.AsyncClient(
+            # HTTPX timeouts are per phase. The proxy also needs an overall
+            # bound on the upstream model request, including the response body.
+            async with asyncio.timeout(self._generation_deadline), httpx.AsyncClient(
                 timeout=self.timeout,
                 transport=self._transport,
                 trust_env=False,
+                follow_redirects=False,
+                headers=self._headers,
             ) as client:
                 response = await client.post(
                     f"{self.base_url}/api/generate",
@@ -48,7 +76,7 @@ class OllamaProvider:
                     },
                 )
                 response.raise_for_status()
-        except httpx.TimeoutException as error:
+        except (httpx.TimeoutException, TimeoutError) as error:
             raise AIProviderTimeoutError("Ollama request timed out.") from error
         except httpx.HTTPStatusError as error:
             raise AIProviderResponseError("Ollama returned an unsuccessful status.") from error
@@ -71,6 +99,8 @@ class OllamaProvider:
                 timeout=MODEL_LIST_TIMEOUT_SECONDS,
                 transport=self._transport,
                 trust_env=False,
+                follow_redirects=False,
+                headers=self._headers,
             ) as client:
                 response = await client.get(f"{self.base_url}/api/tags")
                 response.raise_for_status()

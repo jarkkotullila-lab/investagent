@@ -1,7 +1,7 @@
 import math
 import os
 
-from investagent.ollama import OllamaProvider
+from investagent.ollama import DOCKER_DESKTOP_OLLAMA_URL, OllamaProvider
 from investagent.providers import AIProvider
 
 DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
@@ -17,7 +17,7 @@ def create_ai_provider_from_environment() -> AIProvider | None:
     provider_name = os.getenv("INVESTAGENT_AI_PROVIDER", "disabled").strip().lower()
     if provider_name == "disabled":
         return None
-    if provider_name != "ollama":
+    if provider_name not in {"ollama", "ollama-docker-desktop"}:
         raise AIConfigurationError("Unsupported AI provider.")
 
     model = os.getenv("INVESTAGENT_OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL).strip()
@@ -31,8 +31,19 @@ def create_ai_provider_from_environment() -> AIProvider | None:
     if not math.isfinite(timeout) or timeout <= 0:
         raise AIConfigurationError("Ollama timeout must be a finite positive number.")
 
-    base_url = os.getenv("INVESTAGENT_OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL)
+    docker_desktop = provider_name == "ollama-docker-desktop"
+    base_url = os.getenv("INVESTAGENT_OLLAMA_BASE_URL")
+    if docker_desktop:
+        if base_url is not None:
+            raise AIConfigurationError("Docker Desktop Ollama uses a fixed endpoint.")
+        base_url = DOCKER_DESKTOP_OLLAMA_URL
+
     try:
-        return OllamaProvider(base_url=base_url, model=model, timeout=timeout)
+        return OllamaProvider(
+            base_url=DEFAULT_OLLAMA_BASE_URL if base_url is None else base_url,
+            model=model,
+            timeout=timeout,
+            docker_desktop=docker_desktop,
+        )
     except ValueError as error:
-        raise AIConfigurationError("Ollama configuration is invalid.") from error
+        raise AIConfigurationError(str(error)) from error

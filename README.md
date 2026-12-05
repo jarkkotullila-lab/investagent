@@ -40,8 +40,205 @@ acceptance tests. The React dashboard displays backend and local AI
 availability, supports English and Finnish, and provides a multi-source
 research form with synthetic example data. Local Ollama research is opt-in and
 disabled by default. The dashboard can explicitly save completed research to
-local SQLite and browse and delete saved entries. Authentication and cloud AI
-integration remain deferred.
+local SQLite and browse and delete saved entries. Use the native development
+commands or run the application with Docker Compose. Authentication and cloud
+AI integration remain deferred.
+
+## Run locally with Docker Compose
+
+Use Docker Desktop on macOS, or a local Docker Engine 28 or newer with the
+Compose plugin and BuildKit. Use a Docker context on the same machine as the
+data directory. The images use multi-platform digests and can build natively
+on Apple Silicon. See the [container architecture decision](docs/adr/0002-local-containers.md).
+If Docker Desktop is installed and the CLI is missing from your shell
+path, its macOS binary is in `/Applications/Docker.app/Contents/Resources/bin`.
+
+From the repository root, prepare a dedicated database directory and match the
+backend's UID and GID to the directory owner. Run these commands as your regular
+user. The default Compose path is separate from the native SQLite database.
+
+```shell
+(umask 077; mkdir -p data/private/compose)
+export INVESTAGENT_UID="$(id -u)" INVESTAGENT_GID="$(id -g)"
+docker compose config --quiet
+docker compose up --build --wait
+```
+
+Open `http://127.0.0.1:8080`. Nginx serves the compiled UI and forwards
+`/api/v1/` to FastAPI on the project bridge network. The original loopback
+Host header reaches FastAPI for validation. Only the frontend publishes a
+port, bound to IPv4 loopback. Use the native backend for direct Swagger access
+at `http://127.0.0.1:8000/docs`. The usual native Vite and backend ports
+5173 and 8000 can coexist with Compose.
+
+| Compose setting | Default | Purpose |
+| --- | --- | --- |
+| `INVESTAGENT_DATA_DIR` | `./data/private/compose` | Existing owner-only directory mounted by the backend. An absolute dedicated path also works. |
+| `INVESTAGENT_UID`, `INVESTAGENT_GID` | `1000`, `1000` | Non-root container identity with access to the bind mount. |
+| `INVESTAGENT_HTTP_PORT` | `8080` | Frontend port on `127.0.0.1`. Set a different port, such as 8081, if it is in use. |
+
+Set overrides in the shell or copy [the example](.env.example) to `.env`
+and edit the values. Keep using the same mount and identity when running
+Compose commands. Base Compose starts with AI disabled. The optional
+Ollama override below adds a model and inference timeout setting.
+
+```shell
+docker compose ps
+curl --fail http://127.0.0.1:8080/api/v1/health
+docker compose logs -f backend frontend
+docker compose restart backend
+docker compose up --build --wait
+docker compose down
+```
+
+`down` stops the services and removes their containers and network. SQLite
+stays in the mounted host directory across restarts, container replacement,
+and rebuilds. The backend holds an exclusive lock on the directory for its
+lifetime. It runs the existing transactional Alembic upgrade before starting
+Uvicorn, and exits with a startup error if it cannot migrate. The frontend
+waits for a healthy backend and its health check exercises both the static
+site and the proxy.
+
+### Compose storage and troubleshooting
+
+Use a dedicated local directory owned by the backend UID with mode `0700`.
+On first start, the backend acquires `.investagent.lock` and initializes an
+empty directory with the versioned `.investagent-compose-v1` marker. The
+lock stays held through the Uvicorn process lifetime. The lock and newly
+created database use mode `0600`. Keep the marker and lock in place across
+restarts. An interrupted first start can resume in the same directory.
+Startup checks existing file types, modes and ownership without changing them.
+
+An unmarked directory containing an existing database is rejected before
+migration. This also applies to databases created by the initial Issue #011
+implementation. To move one of those databases or a native database, stop its
+clients and keep the original as a backup. Use SQLite's backup command to
+include any committed content in the WAL. Create a fresh directory, place
+only the standalone `investagent.sqlite3` snapshot there, and explicitly
+adopt it. Substitute the earlier Compose database for the source path when
+moving that database.
+
+```shell
+(
+  set -e
+  umask 077
+  mkdir -m 700 data/private/compose-adopt
+  sqlite3 -readonly data/private/investagent.sqlite3 \
+    ".backup 'data/private/compose-adopt/investagent.sqlite3'"
+  export INVESTAGENT_DATA_DIR=./data/private/compose-adopt
+  export INVESTAGENT_UID="$(id -u)" INVESTAGENT_GID="$(id -g)"
+  docker compose -f compose.yaml build backend
+  docker compose -f compose.yaml run --rm --no-deps backend adopt-snapshot
+  docker compose -f compose.yaml up -d --build --wait
+)
+```
+
+Adoption checks the snapshot read-only under the same lock, requires a known
+InvestAgent schema revision, and records the marker. Keep exporting the
+same UID, GID and adopted directory for future commands, or set them in
+`.env`. Normal startup runs migrations. Verify the copied history before
+retiring the original. Keep native and Compose clients on separate database
+copies. SQLite files, sidecars and backups contain plaintext research. Keep
+them private.
+
+If startup reports a mount error, check the ownership, modes and configured
+UID/GID. With Docker Desktop, check that the directory is shared. On Linux
+with rootless Engine or user namespace remapping, use an identity mapped to
+the mount owner and a local filesystem with SQLite and file-locking support.
+
+### Native Ollama privacy settings
+
+Before enabling either provider mode, choose an already installed local model
+and verify the Ollama daemon listening on loopback. A new CLI-managed server
+can be started with the environment set on that process.
+
+```shell
+OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 ollama serve
+```
+
+If the macOS Ollama app already owns port 11434, reuse it only after verifying
+its current settings. To configure that app, add `"disable_ollama_cloud": true`
+to its `~/.ollama/server.json` while preserving other settings, then quit and
+relaunch Ollama. The macOS app also supports setting `OLLAMA_NO_CLOUD=1` via
+`launchctl setenv OLLAMA_NO_CLOUD 1` before relaunch. A shell export affects
+processes started from that shell. Existing daemons keep their startup
+environment, and simply running another `ollama serve` cannot replace the
+listener already on the port.
+
+On macOS, use `lsof -nP -iTCP:11434 -sTCP:LISTEN` to identify the process and
+confirm it is bound to loopback. Check that the **current daemon's startup**
+in `~/.ollama/logs/server.log` records `Ollama cloud disabled: true`. For a
+terminal-managed daemon, inspect its startup output. Leave InvestAgent AI
+disabled if you cannot confirm the daemon setting. InvestAgent rejects
+`:cloud` source suffixes and legacy `:<tag>-cloud` model tags before
+generation. A model alias can obscure its origin. A local URL, the model
+name, and a `model_available` status are insufficient evidence of local
+inference. The running daemon's cloud-disabled configuration is the privacy
+control. [Ollama Local FAQ](https://docs.ollama.com/faq#how-do-i-disable-ollama-cloud-features),
+[Ollama model reference parser](https://github.com/ollama/ollama/blob/main/internal/modelref/modelref.go)
+
+### Optional native Ollama with Docker Desktop on macOS
+
+After verifying the native daemon, add the override using the same project,
+data directory, UID/GID and port as the base stack.
+
+```shell
+export INVESTAGENT_OLLAMA_MODEL=qwen2.5:3b
+docker compose -f compose.yaml -f compose.ollama.yaml up -d --build --wait
+curl --fail "http://$(docker compose -f compose.yaml port frontend 8080)/api/v1/ai/status"
+```
+
+The override uses `ollama-docker-desktop` and the fixed endpoint
+`http://host.docker.internal:11434`. It keeps the Ollama HTTP Host on
+loopback and disables redirects and environment proxies. The native
+`INVESTAGENT_OLLAMA_BASE_URL` override is available only in the native
+provider. The Desktop path needs no LAN bind or host networking.
+[Docker Desktop host networking reference](https://docs.docker.com/desktop/features/networking/networking-how-tos/)
+
+In Desktop mode, `INVESTAGENT_OLLAMA_TIMEOUT` must be between 0.1 and 120
+seconds, inclusive. The default is 120 seconds. FastAPI applies that value
+as a total deadline for the Ollama exchange, in addition to HTTPX's
+per-phase timeouts. Its safe HTTP 504 can reach the browser before Nginx's
+150-second upstream read **inactivity** timeout. Nginx allows 3 seconds
+for the upstream connection, and the analysis UI waits for the response
+without its own timer or retries. Native inference retains its existing
+positive configurable HTTPX phase timeouts.
+
+To disable AI, reconcile with the base file and replace the backend. A
+Compose restart reuses the old container environment. Keep the same
+project name, bind source and identity when running these commands.
+
+```shell
+docker compose -f compose.yaml up -d --wait --wait-timeout 60 --no-build --force-recreate backend
+curl --fail "http://$(docker compose -f compose.yaml port frontend 8080)/api/v1/ai/status"
+```
+
+The response should be `{"status":"disabled","model":null}`. The base
+file sets `INVESTAGENT_AI_PROVIDER=disabled` literally, so shell or
+`.env` values for AI cannot reactivate it. The frontend keeps the same
+port and re-resolves the backend after replacement. History stays in the
+mounted directory.
+
+The Compose regression uses a synthetic stub. Actual inference through an
+installed daemon is a separate manual check with synthetic input.
+
+### Container build inputs and request sizes
+
+The backend image uses the pinned Python and uv images. `backend/uv.lock`
+fixes production runtime dependencies; `backend/build-constraints.txt` pins
+the isolated Hatchling build tools and transitive wheel hashes. The Dockerfile
+requires those hashes when building the wheel, then installs it without
+resolving runtime dependencies again. Native development still uses
+`uv sync --locked`. The frontend uses the pinned Node and Nginx images and
+`npm ci` with its npm lockfile. [uv build dependency hashes](https://docs.astral.sh/uv/concepts/projects/build/#project-build-dependency-hashes)
+
+The proxy accepts streamed API request bodies without a byte cap. Research
+field limits still apply. The 26,200 permitted request-field code points can
+take up to 314,400 bytes when encoded as JSON surrogate pairs, before
+structure and formatting. History saves include those fields and analysis
+strings and lists of unrestricted length. A finite proxy limit would reject
+some currently valid saves. Define a history payload budget and its
+compatibility policy before introducing a limit and HTTP 413 at the proxy.
 
 ## Backend development
 
@@ -261,9 +458,8 @@ The dashboard's AI status is separate from backend health. `GET
 `model_unavailable`, or `model_available`. When enabled, it checks Ollama's
 local model metadata endpoint without running inference or loading a model.
 
-Install Ollama and download a model yourself; InvestAgent will not install,
-download, or start it. For example, run `ollama pull qwen2.5:3b` manually,
-then start the local Ollama server with `ollama serve`.
+Install a local Ollama model and verify that the running daemon has cloud
+features disabled as described under [Native Ollama privacy settings](#native-ollama-privacy-settings).
 
 In another terminal, from `backend/`, enable the provider and start the API:
 
@@ -287,7 +483,9 @@ curl --fail-with-body --silent --show-error \
 ```
 
 The disabled-provider API acceptance suite expects HTTP 501 for a valid analysis
-request and HTTP 422 for invalid input. History remains available in that mode.
+request and HTTP 422 for invalid input. To return to disabled in native mode,
+restart the backend with `INVESTAGENT_AI_PROVIDER=disabled` and check its AI
+status endpoint. History remains available in that mode.
 
 ### Research evaluation
 
@@ -406,6 +604,36 @@ another session or client, or separately completed analyses, can create
 duplicates because each accepted POST creates a new entry. Offset-based pages
 can shift after concurrent changes, and **Next page** after a full final
 page can show an empty page because the API returns no total count.
+
+## Isolated Compose acceptance
+
+Run either command from the repository root with Python 3.12, Docker Engine
+28.0.0 or newer, and a trusted local Unix-socket Docker context with its
+running single-node `docker` builder.
+
+```shell
+python3 tests/compose_smoke.py --ci
+python3 tests/compose_smoke.py
+```
+
+The first command runs the same scenario as **Compose Smoke CI**. It builds
+each image once with the local cache available, checks the base stack with AI
+disabled, and verifies that a synthetic SQLite record survives backend
+recreation. The second runs the comprehensive suite, including a second cold
+build, snapshot adoption, and the synthetic Desktop Ollama transition.
+
+Both use native images, an allocated loopback port, explicit Compose files
+and environment, and a unique project with temporary synthetic data.
+Cleanup removes that project's containers, network, and temporary data.
+Project-tagged images stay in the local image store. Coverage and workflow
+triggers are described in the [testing strategy](docs/testing-strategy.md#compose-smoke-checks).
+
+To run the existing Browser suite against that same isolated stack, install
+its dependencies and Chromium as described below. Then run the suite.
+
+```shell
+tests/robot/.venv/bin/python tests/compose_smoke.py --browser-output test-results/compose-ui
+```
 
 ## Robot Framework API acceptance test
 

@@ -1,0 +1,6 @@
+services:
+  backend:
+    environment:
+      INVESTAGENT_AI_PROVIDER: ollama-docker-desktop
+      INVESTAGENT_OLLAMA_MODEL: "${INVESTAGENT_OLLAMA_MODEL:-qwen2.5:3b}"
+      INVESTAGENT_OLLAMA_TIMEOUT: "${INVESTAGENT_OLLAMA_TIMEOUT:-120}"

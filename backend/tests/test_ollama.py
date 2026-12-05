@@ -10,7 +10,7 @@ from investagent.configuration import (
     create_ai_provider_from_environment,
 )
 from investagent.main import app, get_research_provider_factory
-from investagent.ollama import OllamaProvider
+from investagent.ollama import DOCKER_DESKTOP_OLLAMA_URL, OllamaProvider
 from investagent.providers import (
     AIProviderConnectionError,
     AIProviderResponseError,
@@ -167,14 +167,84 @@ def test_ollama_provider_uses_environment_configuration(
     assert provider.timeout == 17.5
 
 
+@pytest.mark.parametrize("base_url", ["https://example.com", DOCKER_DESKTOP_OLLAMA_URL])
 def test_ollama_configuration_rejects_non_local_base_url(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, base_url: str,
 ) -> None:
     monkeypatch.setenv("INVESTAGENT_AI_PROVIDER", "ollama")
-    monkeypatch.setenv("INVESTAGENT_OLLAMA_BASE_URL", "https://example.com")
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_BASE_URL", base_url)
 
     with pytest.raises(AIConfigurationError):
         create_ai_provider_from_environment()
+
+
+def test_desktop_ollama_opt_in_uses_fixed_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INVESTAGENT_AI_PROVIDER", "ollama-docker-desktop")
+    monkeypatch.delenv("INVESTAGENT_OLLAMA_BASE_URL", raising=False)
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_MODEL", "synthetic-model")
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_TIMEOUT", "15")
+
+    provider = create_ai_provider_from_environment()
+
+    assert isinstance(provider, OllamaProvider)
+    assert provider.base_url == DOCKER_DESKTOP_OLLAMA_URL
+    assert provider.model == "synthetic-model"
+    assert provider.timeout == 15
+
+
+@pytest.mark.parametrize("base_url", ["https://example.com", DOCKER_DESKTOP_OLLAMA_URL])
+def test_desktop_ollama_disallows_url_override(
+    monkeypatch: pytest.MonkeyPatch, base_url: str,
+) -> None:
+    monkeypatch.setenv("INVESTAGENT_AI_PROVIDER", "ollama-docker-desktop")
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_BASE_URL", base_url)
+
+    with pytest.raises(AIConfigurationError, match="fixed endpoint"):
+        create_ai_provider_from_environment()
+
+
+@pytest.mark.parametrize("base_url", [
+    "https://host.docker.internal:11434",
+    "http://host.docker.internal:11435",
+    "http://host.docker.internal:11434/path",
+    "http://host.docker.internal:11434@remote.invalid",
+])
+def test_desktop_ollama_transport_accepts_only_the_fixed_url(base_url: str) -> None:
+    with pytest.raises(ValueError, match="fixed endpoint"):
+        OllamaProvider(base_url, "synthetic-model", 1, docker_desktop=True)
+
+
+def test_desktop_ollama_keeps_loopback_host_and_does_not_follow_redirects(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    requests = []
+    real_client = httpx.AsyncClient
+
+    def create_client(**kwargs):
+        assert kwargs["trust_env"] is False
+        assert kwargs["follow_redirects"] is False
+        return real_client(**kwargs)
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        requests.append((request.method, str(request.url)))
+        assert request.headers["Host"] == "127.0.0.1:11434"
+        if request.method == "GET":
+            return httpx.Response(200, json={"models": [{"name": "synthetic-model"}]})
+        return httpx.Response(307, headers={"Location": "http://remote.invalid/api/generate"})
+
+    monkeypatch.setattr(httpx, "AsyncClient", create_client)
+    provider = OllamaProvider(
+        DOCKER_DESKTOP_OLLAMA_URL, "synthetic-model", 1,
+        transport=httpx.MockTransport(handle), docker_desktop=True,
+    )
+
+    assert asyncio.run(provider.get_available_models()) == {"synthetic-model"}
+    with pytest.raises(AIProviderResponseError):
+        _generate(provider)
+    assert requests == [
+        ("GET", f"{DOCKER_DESKTOP_OLLAMA_URL}/api/tags"),
+        ("POST", f"{DOCKER_DESKTOP_OLLAMA_URL}/api/generate"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -268,3 +338,96 @@ def test_research_endpoint_rejects_invalid_analysis(
 
     assert response.status_code == 502
     assert response.json() == {"detail": "Local Ollama returned an invalid response."}
+
+
+@pytest.mark.parametrize("provider_name", ["ollama", "ollama-docker-desktop"])
+@pytest.mark.parametrize("model", [
+    "gpt-oss:120b-cloud",
+    "gpt-oss:120b:cloud",
+    "  registry.example:5000/library/gpt-oss:CLOUD  ",
+    "deepseek-v3.1:671b-Cloud",
+])
+def test_cloud_model_reference_never_generates(
+    monkeypatch: pytest.MonkeyPatch, provider_name: str, model: str,
+) -> None:
+    monkeypatch.setenv("INVESTAGENT_AI_PROVIDER", provider_name)
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_MODEL", model)
+    monkeypatch.delenv("INVESTAGENT_OLLAMA_BASE_URL", raising=False)
+
+    def unexpected_client(**_kwargs):
+        pytest.fail("A cloud model configuration tried to contact Ollama.")
+
+    async def exercise():
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1",
+        ) as client:
+            monkeypatch.setattr(httpx, "AsyncClient", unexpected_client)
+            metadata = await client.get("/api/v1/ai/status")
+            generation = await client.post("/api/v1/research/analyze", json=VALID_REQUEST)
+        for response in (metadata, generation):
+            assert response.status_code == 500
+            assert response.json() == {"detail": "AI provider configuration is invalid."}
+
+    with pytest.raises(AIConfigurationError, match="Cloud model references"):
+        create_ai_provider_from_environment()
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("model", [
+    "qwen2.5:3b",
+    "cloud-review:stable",
+    "registry.example:5000/team/cloud-review:stable",
+    "qwen2.5:3b:local",
+])
+def test_local_model_names_remain_usable(model: str) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert json.loads(request.content)["model"] == model
+        return httpx.Response(200, json={"response": "synthetic"})
+
+    provider = OllamaProvider("http://127.0.0.1:11434", model, 120, httpx.MockTransport(respond))
+    assert _generate(provider) == "synthetic"
+
+
+@pytest.mark.parametrize("timeout", ["0.1", "120"])
+def test_desktop_accepts_timeout_boundaries(monkeypatch: pytest.MonkeyPatch, timeout: str) -> None:
+    monkeypatch.setenv("INVESTAGENT_AI_PROVIDER", "ollama-docker-desktop")
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_MODEL", "synthetic-model")
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_TIMEOUT", timeout)
+    monkeypatch.delenv("INVESTAGENT_OLLAMA_BASE_URL", raising=False)
+    assert create_ai_provider_from_environment().timeout == float(timeout)
+
+
+@pytest.mark.parametrize("timeout", ["0.099", "120.01", "0", "-1", "NaN", "inf", "invalid"])
+def test_desktop_rejects_unsupported_timeout(monkeypatch: pytest.MonkeyPatch, timeout: str) -> None:
+    monkeypatch.setenv("INVESTAGENT_AI_PROVIDER", "ollama-docker-desktop")
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_MODEL", "synthetic-model")
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_TIMEOUT", timeout)
+    monkeypatch.delenv("INVESTAGENT_OLLAMA_BASE_URL", raising=False)
+    with pytest.raises(AIConfigurationError, match="timeout"):
+        create_ai_provider_from_environment()
+
+
+def test_native_retains_longer_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("INVESTAGENT_AI_PROVIDER", "ollama")
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_MODEL", "synthetic-model")
+    monkeypatch.setenv("INVESTAGENT_OLLAMA_TIMEOUT", "180")
+    monkeypatch.delenv("INVESTAGENT_OLLAMA_BASE_URL", raising=False)
+    assert create_ai_provider_from_environment().timeout == 180
+
+
+def test_desktop_total_deadline_cancels_stalled_request_without_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    async def wait_on_model(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        await asyncio.Event().wait()
+        pytest.fail("The synthetic model must be cancelled by the overall deadline.")
+
+    provider = OllamaProvider(DOCKER_DESKTOP_OLLAMA_URL, "synthetic-model", 0.1,
+                              httpx.MockTransport(wait_on_model), docker_desktop=True)
+    response = _post_research_with_provider(provider, monkeypatch)
+    assert response.status_code == 504
+    assert response.json() == {"detail": "Local Ollama request timed out."}
+    assert calls == ["/api/generate"]

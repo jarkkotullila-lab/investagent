@@ -158,6 +158,77 @@ The suite requires the API and Vite frontend server to be running. Setup and
 execution commands are documented in the README. Reports and logs are uploaded
 as artifacts by the UI acceptance workflow, including after test failures.
 
+## Compose smoke checks
+
+`python3 tests/compose_smoke.py --ci` builds and runs the production images
+once per service, using the local build cache when available. It validates
+both Compose configurations and starts only the base stack with AI disabled.
+It checks native image architecture, container health, restricted service
+configuration, loopback-only publication, JavaScript and CSS media types,
+proxied health, invalid Host rejection, redirect handling, and unsupported methods. A fresh
+SQLite database must reach the bundled Alembic head and reject a second
+backend while the lifetime lock is held. The runner explicitly saves a
+synthetic record with ordered sources, references, findings, and caller-submitted
+provenance. It checks the list summary and full detail against the submitted
+values before and after backend recreation, then deletes the record and
+confirms its absence.
+
+Both modes use a unique Compose project, an explicit synthetic env file, an
+allocated loopback port, and an owner-only temporary bind mount. The runner
+ignores inherited Buildx and platform selection. It verifies the local Unix
+socket before contacting Docker, requires Docker Engine server 28.0.0 or newer,
+and verifies the context's running single-node `docker` builder before passing
+that builder and the native platform to Buildx. Compose starts with `--no-build`.
+This trusts the local Docker CLI, its plugins and configuration, and the
+socket owner. Unix sockets that forward to a remote daemon are unsupported.
+
+The default `python3 tests/compose_smoke.py` adds restart, snapshot rejection
+and adoption, failed-migration checks, a second cold build, and the recording
+proxy tests for fixed upstream, Host preservation, forwarding headers, and
+path boundaries. It compares SHA-256 manifests of the installed application
+across cold builds, excluding uv's timestamped cache metadata and the derived
+installation RECORD. Image metadata can still differ. The comprehensive run
+also checks maximum escaped research fields and a large chunked history save.
+The unbounded history-save contract keeps the finite request body limit and
+HTTP 413 test deferred.
+
+The comprehensive Desktop override targets a synthetic stub through a
+project-scoped name mapping. A delayed response succeeds through Nginx with a
+supported deadline and receives a safe backend 504 with a shorter deadline.
+The runner checks environment retention on restart, then reconciles with the
+base file, verifies disabled metadata and no new stub calls, and reads the
+same record through the original frontend.
+
+Both modes check graceful shutdown and use project-scoped cleanup on success,
+failure, or a handled interruption. Each Docker command runs in its own POSIX
+process group. On timeout or interruption the runner sends SIGTERM, allows a
+bounded grace period, then sends SIGKILL to remaining group members and reaps
+the Docker CLI. Group termination cannot guarantee cancellation of operations
+the Docker Engine has already received. During bounded Compose teardown, the
+runner records SIGINT and SIGTERM and reports an interrupted run as unsuccessful
+after cleanup. SIGKILL, host failure, or forced hosted-runner termination can
+prevent cleanup from completing.
+
+On failure, bounded diagnostics collect status, health checks, and recent
+container logs. Cleanup removes the temporary synthetic history, containers
+and network. Image tags stay in the local store. Pytest exercises scenario
+selection, missing prerequisites, builder and architecture checks, asset and
+history assertions, timeouts, optimization, and cleanup with a fake Docker CLI
+and real subprocess signals.
+
+Run the existing Browser suite on the same isolated production stack with:
+
+```shell
+tests/robot/.venv/bin/python tests/compose_smoke.py --browser-output test-results/compose-ui
+```
+
+The suite's history mocks and route audit still apply. Its 16 cases are
+the same as in the native run. Count the suite once and report container
+lifecycle checks separately. Docker Desktop on Apple Silicon exercises
+native Linux ARM64 images. Hosted Linux AMD64 compatibility requires a
+passing Actions run. Inference with the actual local Ollama daemon remains
+a separate manual check with synthetic input.
+
 ## Static checks and CI
 
 Ruff checks backend source and tests:
@@ -173,3 +244,18 @@ The frontend workflow runs linting, TypeScript checks, component tests, and a
 production build. The separate UI acceptance workflow installs Chromium,
 starts the local API and frontend servers, runs the Browser suite, and stops
 both servers during cleanup.
+
+**Compose Smoke CI** runs the lightweight scenario on a GitHub-hosted Ubuntu
+24.04 x64 runner. It runs on pull requests targeting `main`, pushes to
+`main`, and manual dispatch. The workflow follows the other CI workflows'
+unfiltered path convention so every build input is covered and a required
+check can report even for a documentation-only change. Superseded runs on
+the same ref are canceled. The job has a 30-minute timeout and reports the
+runner architecture, Docker Engine and plugin versions, the active context,
+and the selected builder and driver.
+
+Backend, Frontend, and UI Acceptance continue to own their respective
+regression suites. Compose Smoke CI focuses on the container runtime, so it
+skips the full regression and Browser suites. It runs without a real Ollama
+daemon, model downloads, or cloud AI so results do not depend on GPU
+availability or model responses.

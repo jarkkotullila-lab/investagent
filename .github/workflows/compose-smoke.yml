@@ -1,0 +1,42 @@
+name: Compose Smoke CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Linux AMD64 Compose smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run isolated Compose smoke
+        shell: bash
+        run: |
+          host="$(uname -sm)"
+          echo "Runner platform: $host"
+          if [[ "$host" != "Linux x86_64" ]]; then
+            echo "::error::Compose Smoke CI requires a native Linux AMD64 runner."
+            exit 1
+          fi
+          exec python tests/compose_smoke.py --ci
